@@ -158,6 +158,23 @@ static unsigned _excess_cnt = 0;
 static const uint32_t *_font = asciiA;
 static const uint8_t *_onOff = asciiOnOff;
 
+// c260513 progress bar glyphs for V3 hardware
+// Five fill levels per digit. Patterns derived from V3 font glyphs:
+//   d   (bottom bar) from '_' in each table
+//   g+G (middle bars) from '-' in each table
+//   outer (a+b+c+d+e+f) from '0' in each table
+//   all  = segment_mask for the half
+// Four tables because scan() switches _font between asciiA_v3,
+// asciiB_v3 (rotated), asciiA_v3_c (digit>=12), asciiB_v3_c (digit>=12 rotated).
+// TODO: V2 and V2L would need their own masks derived from ver2.h / ver2l.h.
+static const uint32_t progress_glyphs_v3_A[5]  = { 0, 0x00000100, 0x00003100, 0x0900c388, 0x6900fb8c };
+static const uint32_t progress_glyphs_v3_B[5]  = { 0, 0x01000000, 0x01003000, 0x0900c388, 0x6900fb8c };
+static const uint32_t progress_glyphs_v3_Ac[5] = { 0, 0x00200000, 0x00200012, 0x16230240, 0x96230e72 };
+static const uint32_t progress_glyphs_v3_Bc[5] = { 0, 0x00000040, 0x00000052, 0x16230240, 0x96230e72 };
+static const uint8_t  progress_onOff_v3[5]     = { 0, 1, 3, 6, 10 };
+
+static uint8_t _progress = 0;       // 0-100, set via /progress?value=N
+
 static uint8_t _input = 2;
 static int8_t _mode = -1;
 static uint16_t _countdown = 0;
@@ -251,14 +268,26 @@ void scan() {
 			_font = digit >= 12 ? asciiA_v3_c : asciiA_v3;
 	}//if
 	if (!_enable_154) pinMode(digit_map[digit], INPUT);
-	uint32_t font = _font[_chr_buf[d+_excess_shift]];
+	uint8_t ch = _chr_buf[d+_excess_shift];
+	uint32_t font;
+	if (ch >= 0x80 && ch <= 0x84) {		// c260513 progress bar glyph
+		const uint32_t *ptbl;
+		if (_charlie && digit >= 12)
+			ptbl = (_settings.options&OPT_ROTATED) ? progress_glyphs_v3_Bc : progress_glyphs_v3_Ac;
+		else
+			ptbl = (_settings.options&OPT_ROTATED) ? progress_glyphs_v3_B : progress_glyphs_v3_A;
+		font = ptbl[ch - 0x80];
+	}//if
+	else {
+		font = _font[ch];
+	}//else
 	font &= mask;
 	REG_WRITE(GPIO_OUT_W1TS_REG, font & 0x00ffffff);
 	if (!_enable_154) REG_WRITE(GPIO_ENABLE_REG, font & 0x00ffffff);
 	font >>= 23;
 	REG_WRITE(GPIO_OUT1_W1TS_REG, font);
 	if (!_enable_154) REG_WRITE(GPIO_ENABLE1_REG, font);
-	on = _onOff[_chr_buf[d+_excess_shift]];
+	on = (ch >= 0x80 && ch <= 0x84) ? progress_onOff_v3[ch - 0x80] : _onOff[ch];
 	if (_dbl_on & (1<<d)) on <<= 4;
 	if (_enable_154) {
 		if (digit > 7) {
@@ -1174,6 +1203,18 @@ void handleFix() {
 	server.send(302, "text/plain", "Updated - Press Back Button\n");
 }
 
+// c260513 set progress bar value for ~P token
+void handleProgress() {
+	if (server.hasArg("value")) {
+		int v = server.arg("value").toInt();
+		_progress = v < 0 ? 0 : (v > 100 ? 100 : v);
+		server.send(200, "text/plain", "OK");
+	}//if
+	else {
+		server.send(400, "text/plain", "missing value param");
+	}//else
+}
+
 void handleMsg() {
 	char msg_buf[50], *p = msg_buf;
 	strncpy(msg_buf, server.pathArg(0).c_str(), 48);
@@ -1306,6 +1347,7 @@ uint8_t setupWiFi() {
 uint8_t setupWebServer() {
 	server.on("/", handleRoot);
 	server.on("/fix", handleFix);			// example 192.168.2.xx/fix?message=hello world
+	server.on("/progress", handleProgress);	// c260513 example 192.168.2.xx/progress?value=50
 	server.on("/reset", handleReset);
 	server.on("/action_page", handleForm);
 	server.on("/button1", handleButton1);
@@ -1485,7 +1527,7 @@ void showMessage(const char *sp) {
 void macroSub(uint16_t *pOpt, char *dp, const char *sp) {
     char *dpSav = dp;
 	while (*sp) {		// process internal # tokens 1st
-		if (*sp == '~' && (strchr("~1234WwRrUuDdXx+-!<>=", *(sp+1)))) {
+		if (*sp == '~' && (strchr("~1234WwRrUuDdXx+-!<>=P", *(sp+1)))) {
 			sp++;
 			if (*sp == '~') *dp++ = *sp;
 			// c2303 add support for vertical numerics
@@ -1510,6 +1552,22 @@ void macroSub(uint16_t *pOpt, char *dp, const char *sp) {
 			if (*sp == '!') {   // cc231212 transition direction
               *pOpt |= DISP_TRANSOPT;
             }//if
+            // c260513 ~P progress bar (V3 hardware only)
+			if (*sp == 'P') {
+				if (_num_of_digits != 24 || _enable_154) {
+					for (uint8_t i = 0; i < _num_of_digits; i++) *dp++ = ' ';
+				}//if
+				else {
+					uint16_t pct = _progress > 100 ? 100 : _progress;
+					uint16_t total_steps = _num_of_digits * 4;
+					uint16_t filled = (pct * total_steps + 50) / 100;
+					for (uint8_t i = 0; i < _num_of_digits; i++) {
+						uint8_t level = filled >= 4 ? 4 : filled;
+						*dp++ = 0x80 + level;
+						filled = filled > 4 ? filled - 4 : 0;
+					}//for
+				}//else
+			}//if
             // ~<1225? days offset if less than date
             // ~>1225? days offset if greater than date
 			if (*sp == '<' || *sp == '>' || *sp == '=') {   // cc231207 date counting, cc240502 add exact date or skip

@@ -127,6 +127,8 @@ The rest of the configuration parameters are self explainary. Countdown Incremen
 
 The **Format Control** section explains how tokens can be used to display various date time elements, plus other special features in S14Clock, builtin features are in the format of tilde + code (ex. ~W), strtime() tokens in the format of percent + code (ex. %H), strtime() is a C language function for date time formatting.
 
+The **~P** token (V3 24-character hardware only) renders a 24-digit progress bar that fills bottom-up across each digit. The value is set via the web API: `http://<clock-ip>/progress?value=N` where N is 0-100. On V2/V2L hardware the token emits blanks.
+
 Change of **Time Zone**, after clicking on the 'Save' button, will also require a hardware reset on the clock unit to take effect. This is a failsafe setup, as
 the **Posix TZ** setting should already cover the GMT offset and provide daylight saving time information.
 
