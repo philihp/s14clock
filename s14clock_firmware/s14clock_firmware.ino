@@ -164,6 +164,8 @@ static uint16_t _countdown = 0;
 static time_t _countfrom = 0;
 static uint32_t _dbl_on = 0;
 
+#include "bar.h"
+
 //________________________________________________________________________________
 void scan() {
 	// scan() is called at 40Khz, for 1/2 sec count to 20,000
@@ -251,14 +253,18 @@ void scan() {
 			_font = digit >= 12 ? asciiA_v3_c : asciiA_v3;
 	}//if
 	if (!_enable_154) pinMode(digit_map[digit], INPUT);
-	uint32_t font = _font[_chr_buf[d+_excess_shift]];
+	uint8_t ch = (uint8_t) _chr_buf[d+_excess_shift];
+	uint32_t font;
+	uint8_t bar_on = 0;
+	uint8_t is_bar = barLookup(_font, ch, &font, &bar_on);
+	if (!is_bar) font = _font[ch];
 	font &= mask;
 	REG_WRITE(GPIO_OUT_W1TS_REG, font & 0x00ffffff);
 	if (!_enable_154) REG_WRITE(GPIO_ENABLE_REG, font & 0x00ffffff);
 	font >>= 23;
 	REG_WRITE(GPIO_OUT1_W1TS_REG, font);
 	if (!_enable_154) REG_WRITE(GPIO_ENABLE1_REG, font);
-	on = _onOff[_chr_buf[d+_excess_shift]];
+	on = is_bar ? bar_on : _onOff[ch];
 	if (_dbl_on & (1<<d)) on <<= 4;
 	if (_enable_154) {
 		if (digit > 7) {
@@ -633,6 +639,7 @@ void setupDisplay() {
 	*/
 
 	_font = asciiA;
+	barSetup(asciiA, asciiB, asciiA_c, asciiB_c);	// quota bar glyphs for this hardware
 
 	//io_cfg.pin_bit_mask = all_maskA | ((uint64_t) all_maskB << 32);
 	io_cfg.pin_bit_mask = (((uint64_t) all_mask >> 23) << 32) | (all_mask & 0x00ffffff);
@@ -776,10 +783,10 @@ void notFound() {
   server.send(404, "text/plain", "Not found");
 }
 
-char htmlResponse[8400];
+char htmlResponse[12288];	// was 8400; the template alone is ~8350 bytes
 
 void handleRoot() {
-  snprintf(htmlResponse, 8400,
+  snprintf(htmlResponse, sizeof(htmlResponse),
     "<!DOCTYPE html>"
     "<style>"
     "body { font-family:Arial; font-size:0.9em; }"
@@ -913,6 +920,7 @@ void handleRoot() {
     "    <legend style='color:dimgrey'><b>One-time Message</b></legend>"
     "      <input type='text' name='message' value='~x' size='24' maxlength='24' autofocus>"
     "      <input type='submit' value='Send'>"
+    "      &nbsp;<a href='/mqtt'>MQTT / Home Assistant</a>"
     "    </fieldset>"
     "  </fieldset>"
     "  </form><br>"
@@ -1182,6 +1190,8 @@ void handleMsg() {
 	server.sendHeader("Location", "/");
 	server.send(302, "text/plain", "Updated - Press Back Button\n");
 }
+
+#include "ha_mqtt.h"
 
 void handleReset() {
 	resetConfig();
@@ -1744,6 +1754,7 @@ void setup() {
 			writeString(buf, DISP_CLEAR);
 			
 			// Setup web server after WiFi is ready
+			mqttSetup();		// registers /mqtt before server.begin()
 			setupWebServer();
 		}//if
 		else {
@@ -1924,6 +1935,7 @@ void loop() {
 	}//if
 #ifdef USE_WIFI
 	server.handleClient();  // Handle web server requests
+	mqttLoop();
 #endif
 	delay(1);			// suppose to save a lot of power
 	//

@@ -1,0 +1,18 @@
+{
+  "name": "s14send",
+  "version": "1.0.0",
+  "description": "Send messages and the quota bar to an S14Clock over MQTT",
+  "main": "lib.mjs",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "mqtt": "^5.17.0",
+    "ramda": "^0.30.1"
+  },
+  "type": "module",
+  "bin": {
+    "s14send": "./s14send.mjs"
+  }
+}
