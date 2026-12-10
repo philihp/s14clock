@@ -177,5 +177,6 @@ actions:
 ## Notes
 
 - The firmware tries to connect to the broker every 5 seconds. During a try, the web page and the button do not respond for a maximum of 2 seconds. The display continues to work, because a timer interrupt drives it.
+- A new `<base>/quota` message while the bar is on the clock redraws it in place, without a blank frame. desk-agent sends the bar again each minute while you use Claude.
 - While the bar is on the clock, character codes `0xE1`–`0xFE` are bar and box segments. At other times they are Aurebesh characters, as before.
 - `test/bar_math_test.c` tests the bar layout, the box, the PCG32 generator (with the published test values) and the segment groups on all font tables: `cc -std=c99 -o /tmp/bar_test test/bar_math_test.c && /tmp/bar_test`

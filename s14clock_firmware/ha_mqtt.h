@@ -148,8 +148,12 @@ void mqttShowBar(uint32_t seconds) {
 	int n = _num_of_digits > 24 ? 24 : _num_of_digits & ~1;
 	if (n < 8) return;               // needs 2 number digits + bar on each side
 	barLayout(codes, n, _mq_q5, _mq_qw);
-	_excess = _excess_shift = _excess_release = 0;
-	clearAll();
+	// A bar that is already up is redrawn in place: desk-agent sends it again
+	// each minute while you use Claude, and a clear would blink the display.
+	if (!(_bar_active && (_input & 0x04))) {
+		_excess = _excess_shift = _excess_release = 0;
+		clearAll();
+	}
 	mqBoxUpdate(true);
 	_bar_active = 1;
 	for (int i = 0; i < n; i++) writeAscii(i, codes[i]);
