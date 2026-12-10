@@ -36,16 +36,17 @@ When you push the clock button during a message, the message stops. The **Overri
 
 ## 4. The quota bar
 
-The display shows two gauges, one in each half. Each gauge has a number and a bar:
+The display shows two gauges, one in each half, and a box in the middle. Each gauge has a number and a bar:
 
 ```
- digit:  1  2 | 3  4  5  6  7  8  9 10 11 12 | 13 14 15 16 17 18 19 20 21 22 | 23 24
-         5h % | [## 5-hour used ##>          |           <## weekly used ##] | wk %
+ digit:  1  2 | 3  4  5  6  7  8  9 10 11 | 12 13 | 14 15 16 17 18 19 20 21 22 | 23 24
+         5h % | [## 5-hour used ##>       |  box  |        <## weekly used ##] | wk %
 ```
 
 - **Digits 1–2: 5-hour quota, in percent.**
-- **Digits 3–12: 5-hour bar.** The bar starts next to the number. When you use more quota, the bar becomes longer, away from the number.
-- **Digits 13–22: weekly bar.** The bar starts next to the weekly number. When you use more quota, the bar becomes longer, away from that number.
+- **Digits 3–11: 5-hour bar.** The bar starts next to the number. When you use more quota, the bar becomes longer, away from the number.
+- **Digits 12–13: box.** It shows the time left in the 5-hour window (see "The box" below).
+- **Digits 14–22: weekly bar.** The bar starts next to the weekly number. When you use more quota, the bar becomes longer, away from that number.
 - **Digits 23–24: weekly quota, in percent.**
 
 The numbers show the percent used, rounded down. Thus the gauges rise like a tachometer, and `FU` means that you reached the limit:
@@ -57,7 +58,7 @@ The numbers show the percent used, rounded down. Thus the gauges rise like a tac
 | 7.8 % | `7` in digit 1, digit 2 blank | digit 23 blank, `7` in digit 24 |
 | no value yet | `--` | `--` |
 
-Each digit of a bar has 14 steps, one for each segment, so each bar has 140 steps (1 step = 0.71 %). In one digit, the segments come on one at a time, column by column. In each column, the upper segment comes on before the lower segment. The top bar and the bottom bar go across the full digit, so they come on last.
+Each digit of a bar has 14 steps, one for each segment, so each bar has 126 steps (1 step = 0.79 %). In one digit, the segments come on one at a time, column by column. In each column, the upper segment comes on before the lower segment. The top bar and the bottom bar go across the full digit, so they come on last.
 
 | Step | Bar from the left | Bar from the right |
 |---|---|---|
@@ -78,10 +79,26 @@ Each digit of a bar has 14 steps, one for each segment, so each bar has 140 step
 
 Examples:
 
-- 16.67 % of the 5-hour quota used: digits 1–2 show `16`. That is 23 of 140 steps, so digit 3 is full, digit 4 has 9 segments, and digits 5–12 are empty.
-- 50 % of the weekly quota used: digits 23–24 show `50`. That is 70 steps, so digits 18–22 are full and digits 13–17 are empty.
+- 16.67 % of the 5-hour quota used: digits 1–2 show `16`. That is 21 of 126 steps, so digit 3 is full, digit 4 has 7 segments, and digits 5–11 are empty.
+- 50 % of the weekly quota used: digits 23–24 show `50`. That is 63 steps, so digits 19–22 are full, digit 18 has 7 segments, and digits 14–17 are empty.
 
-If the clock has no value for a half, that bar stays empty and its number shows `--`. The firmware finds the segments from the characters of the font (`L`, `H`, `K`, `X`, `F`, `T`, `u`, `\`, `'`, `-`, `_`). Thus the bar works on all hardware versions and also when the display is rotated. On 12-digit hardware, each half has 2 number digits and a 4-digit bar.
+If the clock has no value for a half, that bar stays empty and its number shows `--`. The firmware finds the segments from the characters of the font (`L`, `H`, `K`, `X`, `F`, `T`, `u`, `\`, `'`, `-`, `_`). Thus the bar works on all hardware versions and also when the display is rotated. On 12-digit hardware, each half has 2 number digits, a 3-digit bar and one box digit.
+
+### The box
+
+Digits 12 and 13 make a box. The 8 border segments are always on: the top bar, the bottom bar and the two outer verticals of each digit. The box looks like `[  ]`.
+
+The 20 segments inside the box show the time left in the 5-hour window. These are the 8 diagonals and middle bars of each digit, and the 4 verticals between the two digits.
+
+| Time in the window | Inside segments on | Look |
+|---|---|---|
+| Start, and before the window | 20 | `[**]` |
+| Each 1/21 of the window (about 14.3 minutes) | 1 less | |
+| Last 1/21 of the window, and after its end | 0 | `[  ]` |
+
+The segments go out in a random order. The order is the same for all of one window, and a new window has a new order. A PCG32 generator, seeded with the window end time rounded to the minute, shuffles the 20 segments. Thus a few seconds of difference in the end time do not change the order.
+
+The clock calculates the box from its own NTP time once each second while the gauges show. It needs the window end time in `five_hour_resets_at` (section 5). If the clock does not have that time, or its NTP time is not set, the box digits stay dark.
 
 ## 5. MQTT topics
 
@@ -90,7 +107,7 @@ If the clock has no value for a half, that bar stays empty and its number shows 
 | Topic | Direction | Payload |
 |---|---|---|
 | `<base>/show` | to clock | `{"text":"MEETING IN 10","duration":600,"transition":"flash"}`. `duration` and `transition` are optional. `transition` is `none`, `shutter`, `shift`, `drip`, `flip`, `flash` or `spin` (or 0–6). Without it, the clock uses the transition in its settings. |
-| `<base>/quota` | to clock | `{"five_hour":16.67,"weekly":50,"duration":300}`. All keys are optional. |
+| `<base>/quota` | to clock | `{"five_hour":16.67,"weekly":50,"five_hour_resets_at":1796900400,"duration":300}`. All keys are optional. `five_hour_resets_at` is the end of the 5-hour window, in Unix seconds. |
 | `<base>/clear` | to clock | Any payload. |
 | `<base>/message/set` | to clock | Plain text. Uses the Duration value. |
 | `<base>/duration/set` | to clock | Seconds, 0–86400. |
@@ -150,5 +167,5 @@ actions:
 ## Notes
 
 - The firmware tries to connect to the broker every 5 seconds. During a try, the web page and the button do not respond for a maximum of 2 seconds. The display continues to work, because a timer interrupt drives it.
-- While the bar is on the clock, character codes `0xE1`–`0xFD` are bar segments. At other times they are Aurebesh characters, as before.
-- `test/bar_math_test.c` tests the bar layout and the segment groups on all font tables: `cc -std=c99 -o /tmp/bar_test test/bar_math_test.c && /tmp/bar_test`
+- While the bar is on the clock, character codes `0xE1`–`0xFE` are bar and box segments. At other times they are Aurebesh characters, as before.
+- `test/bar_math_test.c` tests the bar layout, the box, the PCG32 generator (with the published test values) and the segment groups on all font tables: `cc -std=c99 -o /tmp/bar_test test/bar_math_test.c && /tmp/bar_test`

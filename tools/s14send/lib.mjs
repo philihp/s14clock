@@ -19,6 +19,8 @@ const percent = when((v) => v !== undefined, clamp(0, 100))
 
 const seconds = when((v) => v !== undefined, pipe(Math.round, clamp(0, 86400)))
 
+const unixSeconds = when((v) => v !== undefined, Math.round)
+
 const fail = (message) => { throw new Error(message) }
 
 const assertFinite = (name) => (v) =>
@@ -31,6 +33,7 @@ export const quotaMessage = (base) => (flags) => {
   const body = reject(isNil, {
     five_hour: numberFlag('five-hour', percent)(flags),
     weekly: numberFlag('weekly', percent)(flags),
+    five_hour_resets_at: numberFlag('resets-at', unixSeconds)(flags),
     duration: numberFlag('duration', seconds)(flags),
   })
   return has('five_hour', body) || has('weekly', body)
@@ -83,7 +86,9 @@ export const settingsFromEnv = pipe(
 )
 
 export const usage = always(`usage:
-  s14send quota [--five-hour PCT] [--weekly PCT] [--duration SECONDS]
+  s14send quota [--five-hour PCT] [--weekly PCT] [--resets-at UNIX_SECONDS] [--duration SECONDS]
+                 --resets-at is the end of the 5-hour window, for the box in the middle,
+                 for example --resets-at $(( $(date +%s) + 3600 ))
   s14send show "MESSAGE" [--duration SECONDS] [--transition none|shutter|shift|drip|flip|flash|spin]
   s14send clear
 
