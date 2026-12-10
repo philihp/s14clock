@@ -765,6 +765,17 @@ void configTm() {
     */
 }
 //________________________________________________________________________________
+// Read the saved settings as early as possible, so that the boot messages
+// already use the saved orientation (OPT_ROTATED) and brightness.
+// setupClock() reads them again later and also creates them on first boot.
+void loadSettingsEarly() {
+	prefs.begin("S14Clock", true);
+	const bool saved = prefs.isKey("_settings");
+	if (saved) prefs.getBytes((const char*) "_settings", (void *) &_settings, sizeof(_settings));
+	prefs.end();
+	if (saved) loadConfig();	// sets _font (normal or rotated) and _brightness
+}
+
 void setupClock() {
 	prefs.begin("S14Clock", true);
 	if (!prefs.isKey("_settings")) {
@@ -1689,7 +1700,7 @@ void setup() {
 	delay(2000);  // 2 second window for PlatformIO to trigger bootloader
 	
 	setupDisplay();
-	
+	loadSettingsEarly();	// boot messages in the saved orientation
 	
 	writeString("OOOOOOOOOOOOOOOOOOOOOOOO");
 	delay(700);
