@@ -3,9 +3,11 @@
 //   cc -std=c99 -Wall -o /tmp/bar_test test/bar_math_test.c && /tmp/bar_test
 //
 // Layout notation, one character per digit:
-//   .    empty         #    full (14 segments)
-//   1-9, A-D  filled from the left, 1 to 13 steps (A = 10)
-//   a-m       filled from the right, 1 to 13 steps
+//   number digits (first two, last two): the character itself, '.' for blank
+//   bar digits:
+//     .    empty         #    full (14 segments)
+//     1-9, A-D  filled from the left, 1 to 13 steps (A = 10)
+//     a-m       filled from the right, 1 to 13 steps
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -29,7 +31,8 @@ static void layout(int n, float five, float week, const char *expect) {
 	uint8_t out[24];
 	char got[25];
 	barLayout(out, n, five, week);
-	for (int i = 0; i < n; i++) got[i] = sym(out[i]);
+	for (int i = 0; i < n; i++)
+		got[i] = (i < 2 || i >= n - 2) ? (out[i] == ' ' ? '.' : (char) out[i]) : sym(out[i]);
 	got[n] = 0;
 	CHECK(!strcmp(got, expect), "n=%d 5h=%.4f wk=%.4f\n  want %s\n  got  %s", n, five, week, expect, got);
 }
@@ -64,23 +67,21 @@ static void segments(const char *name, const uint32_t *f) {
 }
 
 int main(void) {
-	// The two examples from the request: 2/12 of the 5-hour quota, 50% weekly.
-	layout(24, 100.0f * 2 / 12, 50.0f, "##................######");
+	//        5h  5-hour bar  |  weekly bar  wk
+	layout(24, 16.67f, 50.0f, "16#9.............#####50");   // 23 and 70 of 140 steps
+	layout(24, 100.0f, 100.0f, "FU####################FU");
+	layout(24, 99.9f, 99.9f, "99####################99");   // number rounds down, bar is full
+	layout(24, 0.0f, 0.0f, "0......................0");   // one digit at the border
+	layout(24, -1.0f, -1.0f, "--....................--");   // unknown
+	layout(24, 150.0f, -5.0f, "FU##########..........--");   // clamped; negative = unknown
+	layout(24, 7.8f, 5.0f, "7.B..................g.5");   // 11 and 7 steps
+	layout(24, 42.0f, 64.3f, "42####3........f######64");   // 59 and 90 steps
+	layout(24, 100.0f / 140, 0.0f, "0.1....................0");   // one step = 1/140 (0.714 %)
+	layout(24, 100.0f * 30 / 140, 0.0f, "21##2..................0");
+	layout(24, 0.0f, 100.0f * 27 / 140, "0...................m#19");
 
-	layout(24, 100.0f, 100.0f, "########################");
-	layout(24, 0.0f, 0.0f,     "........................");
-	layout(24, -1.0f, -1.0f,   "........................");   // unknown: blank half
-	layout(24, 150.0f, -5.0f,  "############............");   // clamped
-
-	// One step is 1/168 of a half (0.595 %).
-	layout(24, 100.0f / 168, 0.0f,      "1.......................");
-	layout(24, 100.0f * 30 / 168, 0.0f, "##2.....................");
-	layout(24, 0.0f, 100.0f * 3 / 168,  ".......................c");
-	layout(24, 0.0f, 100.0f * 27 / 168, "......................m#");
-	layout(24, 99.0f, 99.0f,            "###########Cl###########");
-
-	// 12-digit hardware: 6 digits per half.
-	layout(12, 50.0f, 50.0f, "###......###");
+	// 12-digit hardware: 4 bar digits per half (56 steps).
+	layout(12, 50.0f, 50.0f, "50##....##50");
 
 	CHECK(!barIsCode('A') && barIsCode(BAR_FULL) && barIsCode(BAR_RIGHT(13)) && !barIsCode(0xEE) &&
 	      !barIsCode(0xF0) && !barIsCode(0xFE) && !barIsCode(0xE0), "barIsCode");

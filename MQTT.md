@@ -36,17 +36,28 @@ When you push the clock button during a message, the message stops. The **Overri
 
 ## 4. The quota bar
 
-The bar uses two halves of the display:
+The display shows two gauges, one in each half. Each gauge has a number and a bar:
 
 ```
- digit:  1  2  3  4  5  6  7  8  9 10 11 12 | 13 14 15 16 17 18 19 20 21 22 23 24
-         [## 5-hour remaining ##>          |          <## weekly remaining ##]
+ digit:  1  2 | 3  4  5  6  7  8  9 10 11 12 | 13 14 15 16 17 18 19 20 21 22 | 23 24
+         5h % | [## 5-hour remaining ##>     |      <## weekly remaining ##] | wk %
 ```
 
-- **Left half (digits 1–12): 5-hour quota.** The bar starts at the left border. When the quota decreases, the bar becomes shorter toward the left border.
-- **Right half (digits 13–24): weekly quota.** The bar starts at the right border. When the quota decreases, the bar becomes shorter toward the right border.
+- **Digits 1–2: 5-hour quota, in percent.**
+- **Digits 3–12: 5-hour bar.** The bar starts next to the number. When the quota decreases, the bar becomes shorter toward the number.
+- **Digits 13–22: weekly bar.** The bar starts next to the weekly number. When the quota decreases, the bar becomes shorter toward that number.
+- **Digits 23–24: weekly quota, in percent.**
 
-Each digit has 14 steps, one for each segment, so each half has 168 steps (1 step = 0.6 %). In one digit, the segments come on one at a time, column by column. In each column, the upper segment comes on before the lower segment. The top bar and the bottom bar go across the full digit, so they come on last.
+The numbers show the percent remaining, rounded down:
+
+| Remaining | 5-hour number (digits 1–2) | Weekly number (digits 23–24) |
+|---|---|---|
+| 100 % | `FU` | `FU` |
+| 42.9 % | `42` | `42` |
+| 7.8 % | `7` in digit 1, digit 2 blank | digit 23 blank, `7` in digit 24 |
+| no value yet | `--` | `--` |
+
+Each digit of a bar has 14 steps, one for each segment, so each bar has 140 steps (1 step = 0.71 %). In one digit, the segments come on one at a time, column by column. In each column, the upper segment comes on before the lower segment. The top bar and the bottom bar go across the full digit, so they come on last.
 
 | Step | Bar from the left | Bar from the right |
 |---|---|---|
@@ -67,10 +78,10 @@ Each digit has 14 steps, one for each segment, so each half has 168 steps (1 ste
 
 Examples:
 
-- 16.67 % of the 5-hour quota (2/12): digits 1–2 are full and digits 3–12 are empty.
-- 50 % of the weekly quota: digits 13–18 are empty and digits 19–24 are full.
+- 16.67 % of the 5-hour quota: digits 1–2 show `16`. That is 23 of 140 steps, so digit 3 is full, digit 4 has 9 segments, and digits 5–12 are empty.
+- 50 % of the weekly quota: digits 23–24 show `50`. That is 70 steps, so digits 18–22 are full and digits 13–17 are empty.
 
-If the clock has no value for a half, that half stays empty. The firmware finds the segments from the characters of the font (`L`, `H`, `K`, `X`, `F`, `T`, `u`, `\`, `'`, `-`, `_`). Thus the bar works on all hardware versions and also when the display is rotated. On 12-digit hardware, each half has 6 digits.
+If the clock has no value for a half, that bar stays empty and its number shows `--`. The firmware finds the segments from the characters of the font (`L`, `H`, `K`, `X`, `F`, `T`, `u`, `\`, `'`, `-`, `_`). Thus the bar works on all hardware versions and also when the display is rotated. On 12-digit hardware, each half has 2 number digits and a 4-digit bar.
 
 ## 5. MQTT topics
 

@@ -1,13 +1,20 @@
 // bar_math.h - quota bar layout, without Arduino dependencies (host-testable)
 //
-// The display is cut into two halves.
-//   Left half  (digits 1 .. N/2):   5-hour quota remaining. Lit from the left
-//                                    border; it drains toward the left border.
-//   Right half (digits N/2+1 .. N): weekly quota remaining. Lit from the right
-//                                    border; it drains toward the right border.
+// The display is cut into two halves, like two tachometers:
 //
-// Each digit has BAR_STEPS fill levels (one per segment), so a 12-digit half
-// has 168 steps. Fill order inside one digit, for a bar lit from the left:
+//   digit:  1  2 | 3 ........ N/2 | N/2+1 ...... N-2 | N-1  N
+//           5h % | 5-hour bar  -> | <-  weekly bar   | wk %
+//
+//   Number digits: the percent remaining, rounded down. 100 shows "FU",
+//   below 10 shows one digit at the border ("7 " on the left, " 7" on the
+//   right), and an unknown value shows "--".
+//   Left bar  (digits 3 .. N/2):    5-hour quota remaining. Lit from next to
+//                                    its number; it drains toward the number.
+//   Right bar (digits N/2+1 .. N-2): weekly quota remaining. Lit from next to
+//                                    its number; it drains toward the number.
+//
+// Each digit has BAR_STEPS fill levels (one per segment), so a 10-digit bar
+// has 140 steps. Fill order inside one digit, for a bar lit from the left:
 // column by column, the upper segment before the lower one, the full-width
 // top and bottom bars last:
 //    1 f  upper-left vertical      8 j  upper-right diagonal
@@ -59,16 +66,41 @@ static inline int barClamp(int v) {
 	return v < 0 ? 0 : v > BAR_STEPS ? BAR_STEPS : v;
 }
 
-// Fill out[0..n-1] with codes. n must be even (12 or 24).
-// A negative percent leaves that half blank.
+#define BAR_NUMBER_DIGITS 2
+
+static inline int barKnown(float pct) {
+	return pct >= 0;                         // false for NaN and negative
+}
+
+// The two number characters, as read left to right. <atLeft> is 1 for the
+// 5-hour number (border on its left) and 0 for the weekly number.
+static inline void barNumber(char *two, float pct, int atLeft) {
+	if (!barKnown(pct)) { two[0] = '-'; two[1] = '-'; return; }
+	if (pct >= 100) { two[0] = 'F'; two[1] = 'U'; return; }
+	const int v = (int) pct;                 // rounds down; pct >= 0 here
+	if (v >= 10) { two[0] = (char) ('0' + v / 10); two[1] = (char) ('0' + v % 10); return; }
+	two[atLeft ? 0 : 1] = (char) ('0' + v);  // one digit, at the border
+	two[atLeft ? 1 : 0] = ' ';
+}
+
+// Fill out[0..n-1] with characters and bar codes. n must be even, at least 8
+// (12 or 24 on real hardware). A negative percent means "unknown".
 static inline void barLayout(uint8_t *out, int n, float fiveHourPct, float weeklyPct) {
 	const int half = n / 2;
-	const int left = barSteps(fiveHourPct, half);
-	const int right = barSteps(weeklyPct, half);
-	for (int i = 0; i < half; i++)
-		out[i] = barCode(barClamp(left - i * BAR_STEPS), 0);
-	for (int i = half; i < n; i++)
-		out[i] = barCode(barClamp(right - (n - 1 - i) * BAR_STEPS), 1);
+	const int digits = half - BAR_NUMBER_DIGITS;   // bar digits per half
+	const int left = barSteps(fiveHourPct, digits);
+	const int right = barSteps(weeklyPct, digits);
+	char num[2];
+	barNumber(num, fiveHourPct, 1);
+	out[0] = (uint8_t) num[0];
+	out[1] = (uint8_t) num[1];
+	for (int i = 0; i < digits; i++)
+		out[BAR_NUMBER_DIGITS + i] = barCode(barClamp(left - i * BAR_STEPS), 0);
+	for (int i = 0; i < digits; i++)
+		out[n - BAR_NUMBER_DIGITS - 1 - i] = barCode(barClamp(right - i * BAR_STEPS), 1);
+	barNumber(num, weeklyPct, 0);
+	out[n - 2] = (uint8_t) num[0];
+	out[n - 1] = (uint8_t) num[1];
 }
 
 // The 14 segments, each a mask in one font table's bit layout.

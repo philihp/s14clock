@@ -132,6 +132,7 @@ void mqttShow(const char *text, uint32_t seconds) {
 void mqttShowBar(uint32_t seconds) {
 	uint8_t codes[24];
 	int n = _num_of_digits > 24 ? 24 : _num_of_digits & ~1;
+	if (n < 8) return;               // needs 2 number digits + bar on each side
 	barLayout(codes, n, _mq_q5, _mq_qw);
 	_excess = _excess_shift = _excess_release = 0;
 	clearAll();
