@@ -17,6 +17,10 @@ test('quota with both halves and a duration', () => {
 
 test('quota with one half leaves the other out', () => {
   assert.equal(send(['quota', '--weekly', '80']).payload, '{"weekly":80}')
+  assert.equal(
+    send(['quota', '--five-hour', '40', '--resets-at', '1796900400.4']).payload,
+    '{"five_hour":40,"five_hour_resets_at":1796900400}',
+  )
 })
 
 test('quota clamps percent and duration', () => {

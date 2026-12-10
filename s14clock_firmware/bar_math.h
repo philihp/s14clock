@@ -2,22 +2,24 @@
 //
 // The display is cut into two halves, like two tachometers:
 //
-//   digit:  1  2 | 3 ........ N/2 | N/2+1 ...... N-2 | N-1  N
-//           5h % | 5-hour bar  -> | <-  weekly bar   | wk %
+//   digit:  1  2 | 3 ...... N/2-1 | N/2  N/2+1 | N/2+2 ...... N-2 | N-1  N
+//           5h % | 5-hour bar  -> |    box     | <-  weekly bar   | wk %
 //
 //   Number digits: the percent, rounded down. 100 shows "FU",
 //   below 10 shows one digit at the border ("7 " on the left, " 7" on the
 //   right), and an unknown value shows "--".
-//   Left bar  (digits 3 .. N/2):    5-hour percent. Lit from next to its
-//                                    number; it grows away from the number.
-//   Right bar (digits N/2+1 .. N-2): weekly percent. Lit from next to its
-//                                    number; it grows away from the number.
+//   Left bar  (digits 3 .. N/2-1):   5-hour percent. Lit from next to its
+//                                     number; it grows away from the number.
+//   Box       (digits N/2, N/2+1):   time left in the 5-hour window (see
+//                                     "The box" below).
+//   Right bar (digits N/2+2 .. N-2): weekly percent. Lit from next to its
+//                                     number; it grows away from the number.
 //
 //   The firmware shows any percent. desk-agent sends the quota used, so the
 //   gauges rise like a tachometer and FU means the limit is reached.
 //
-// Each digit has BAR_STEPS fill levels (one per segment), so a 10-digit bar
-// has 140 steps. Fill order inside one digit, for a bar lit from the left:
+// Each digit has BAR_STEPS fill levels (one per segment), so a 9-digit bar
+// has 126 steps. Fill order inside one digit, for a bar lit from the left:
 // column by column, the upper segment before the lower one, the full-width
 // top and bottom bars last:
 //    1 f  upper-left vertical      8 j  upper-right diagonal
@@ -33,6 +35,8 @@
 //   BAR_LEFT(1..13)  = 0xE1..0xED   partial digit, filled from the left
 //   BAR_FULL         = 0xEF         all segments
 //   BAR_RIGHT(1..13) = 0xF1..0xFD   partial digit, filled from the right
+//   BAR_BOX_LEFT     = 0xEE         left digit of the box
+//   BAR_BOX_RIGHT    = 0xFE         right digit of the box
 //   ' '                             empty digit
 
 #pragma once
@@ -44,10 +48,13 @@
 #define BAR_FULL       0xEF
 #define BAR_LEFT(n)    (0xE0 + (n))
 #define BAR_RIGHT(n)   (0xF0 + (n))
+#define BAR_BOX_LEFT   0xEE
+#define BAR_BOX_RIGHT  0xFE
 
 static inline uint8_t barIsCode(uint8_t c) {
 	return (c >= BAR_LEFT(1) && c <= BAR_LEFT(BAR_STEPS - 1)) || c == BAR_FULL ||
-	       (c >= BAR_RIGHT(1) && c <= BAR_RIGHT(BAR_STEPS - 1));
+	       (c >= BAR_RIGHT(1) && c <= BAR_RIGHT(BAR_STEPS - 1)) ||
+	       c == BAR_BOX_LEFT || c == BAR_BOX_RIGHT;
 }
 
 // Percent (0..100) -> lit steps in a half of <digits> digits, rounded.
@@ -70,6 +77,7 @@ static inline int barClamp(int v) {
 }
 
 #define BAR_NUMBER_DIGITS 2
+#define BAR_BOX_DIGITS    2          // one per half
 
 static inline int barKnown(float pct) {
 	return pct >= 0;                         // false for NaN and negative
@@ -90,7 +98,7 @@ static inline void barNumber(char *two, float pct, int atLeft) {
 // (12 or 24 on real hardware). A negative percent means "unknown".
 static inline void barLayout(uint8_t *out, int n, float fiveHourPct, float weeklyPct) {
 	const int half = n / 2;
-	const int digits = half - BAR_NUMBER_DIGITS;   // bar digits per half
+	const int digits = half - BAR_NUMBER_DIGITS - BAR_BOX_DIGITS / 2;   // bar digits per half
 	const int left = barSteps(fiveHourPct, digits);
 	const int right = barSteps(weeklyPct, digits);
 	char num[2];
@@ -101,9 +109,105 @@ static inline void barLayout(uint8_t *out, int n, float fiveHourPct, float weekl
 		out[BAR_NUMBER_DIGITS + i] = barCode(barClamp(left - i * BAR_STEPS), 0);
 	for (int i = 0; i < digits; i++)
 		out[n - BAR_NUMBER_DIGITS - 1 - i] = barCode(barClamp(right - i * BAR_STEPS), 1);
+	out[half - 1] = BAR_BOX_LEFT;
+	out[half] = BAR_BOX_RIGHT;
 	barNumber(num, weeklyPct, 0);
 	out[n - 2] = (uint8_t) num[0];
 	out[n - 1] = (uint8_t) num[1];
+}
+
+// ---- The box --------------------------------------------------------------
+//
+// The two middle digits make a box. Its 8 border segments are always lit:
+// a d f e of the left digit and a d b c of the right digit. The 20 segments
+// inside the box (8 diagonals and middle bars per digit, plus the 4 middle
+// verticals b c of the left digit and f e of the right digit) show the time
+// left in the 5-hour window:
+//
+//   [**]  window starts: all 20 inside segments lit
+//   [  ]  last part of the window, or after it ended: only the border
+//
+// The window has BAR_BOX_STATES equal parts (21 parts of about 14.3 minutes).
+// In part p (0 = first), 20 - p segments are lit.
+//
+// The order in which the segments go out is random, but the same for one
+// window: a PCG32 generator, seeded with the window end time rounded to the
+// minute, shuffles the 20 segments (Fisher-Yates). The next window gets a
+// new order.
+//
+// Inside segment index (bit in a box set):
+//   0..9    left digit:  g1 g2 h i j k l m b c
+//   10..19  right digit: g1 g2 h i j k l m f e
+
+#define BAR_BOX_INNER    20
+#define BAR_BOX_STATES   (BAR_BOX_INNER + 1)
+#define BAR_BOX_ALL      ((1UL << BAR_BOX_INNER) - 1)
+#define BAR_WINDOW_S     18000            // 5 hours
+#define BAR_EPOCH_VALID  1600000000.0     // a clock before Sep 2020 is not set
+#define BAR_PCG_STREAM   14u
+
+// Lit inside segments at <now> for a window that ends at <resetsAt>, both in
+// Unix seconds. -1 when the time or the window end is not known.
+static inline int barBoxLit(double now, double resetsAt) {
+	if (!(now >= BAR_EPOCH_VALID) || !(resetsAt >= BAR_EPOCH_VALID)) return -1;
+	const double left = resetsAt - now;
+	if (left <= 0) return 0;
+	if (left >= BAR_WINDOW_S) return BAR_BOX_INNER;
+	const int part = (int) ((BAR_WINDOW_S - left) * BAR_BOX_STATES / BAR_WINDOW_S);
+	const int lit = BAR_BOX_INNER - part;
+	return lit < 0 ? 0 : lit > BAR_BOX_INNER ? BAR_BOX_INNER : lit;
+}
+
+// PCG32 (pcg-random.org, pcg32_srandom_r and pcg32_boundedrand_r).
+typedef struct { uint64_t state, inc; } BarPcg;
+
+static inline uint32_t barPcgNext(BarPcg *r) {
+	const uint64_t old = r->state;
+	r->state = old * 6364136223846793005ULL + r->inc;
+	const uint32_t xs = (uint32_t) (((old >> 18u) ^ old) >> 27u);
+	const uint32_t rot = (uint32_t) (old >> 59u);
+	return (xs >> rot) | (xs << ((0u - rot) & 31u));
+}
+
+static inline void barPcgSeed(BarPcg *r, uint64_t seed, uint64_t stream) {
+	r->state = 0;
+	r->inc = (stream << 1u) | 1u;
+	barPcgNext(r);
+	r->state += seed;
+	barPcgNext(r);
+}
+
+// Uniform in 0 .. bound-1, without modulo bias.
+static inline uint32_t barPcgBounded(BarPcg *r, uint32_t bound) {
+	const uint32_t threshold = (0u - bound) % bound;
+	for (;;) {
+		const uint32_t x = barPcgNext(r);
+		if (x >= threshold) return x % bound;
+	}
+}
+
+// order[0] goes out first, order[19] last.
+static inline void barBoxOrder(uint8_t *order, double resetsAt) {
+	BarPcg r;
+	for (int i = 0; i < BAR_BOX_INNER; i++) order[i] = (uint8_t) i;
+	barPcgSeed(&r, (uint64_t) ((resetsAt + 30) / 60), BAR_PCG_STREAM);
+	for (int i = BAR_BOX_INNER - 1; i > 0; i--) {
+		const int j = (int) barPcgBounded(&r, (uint32_t) i + 1);
+		const uint8_t t = order[i];
+		order[i] = order[j];
+		order[j] = t;
+	}
+}
+
+// Set of lit inside segments (bit per index above), from a lit count.
+static inline uint32_t barBoxSet(double resetsAt, int lit) {
+	if (lit >= BAR_BOX_INNER) return BAR_BOX_ALL;
+	if (lit <= 0) return 0;
+	uint8_t order[BAR_BOX_INNER];
+	barBoxOrder(order, resetsAt);
+	uint32_t set = 0;
+	for (int k = BAR_BOX_INNER - lit; k < BAR_BOX_INNER; k++) set |= 1UL << order[k];
+	return set;
 }
 
 // The 14 segments, each a mask in one font table's bit layout.
@@ -153,6 +257,20 @@ static inline uint32_t barMaskFor(const BarSegments *s, uint8_t code) {
 	uint32_t mask = 0;
 	for (int i = 0; i < n; i++) mask |= order[i];
 	return mask;
+}
+
+// Masks of the two box digits for a set of lit inside segments.
+static inline void barBoxMasks(const BarSegments *s, uint32_t set, uint32_t *left, uint32_t *right) {
+	const uint32_t inL[10] = { s->g1, s->g2, s->h, s->i, s->j, s->k, s->l, s->m, s->b, s->c };
+	const uint32_t inR[10] = { s->g1, s->g2, s->h, s->i, s->j, s->k, s->l, s->m, s->f, s->e };
+	uint32_t l = s->a | s->d | s->f | s->e;
+	uint32_t r = s->a | s->d | s->b | s->c;
+	for (int i = 0; i < 10; i++) {
+		if (set & (1UL << i)) l |= inL[i];
+		if (set & (1UL << (i + 10))) r |= inR[i];
+	}
+	*left = l;
+	*right = r;
 }
 
 // LED on-time for a mask: like asciiOnOff, about one unit per segment,

@@ -15,7 +15,7 @@
 //       number        Weekly quota used   %, shows the quota gauges
 //   - JSON topics for scripts:
 //       <base>/show   {"text":"MEETING IN 10","duration":600,"transition":"flash"}
-//       <base>/quota  {"five_hour":16.67,"weekly":50,"duration":300}
+//       <base>/quota  {"five_hour":16.67,"weekly":50,"five_hour_resets_at":1796900400,"duration":300}
 //     "duration" is optional in both; without it the Duration entity is used.
 //
 // Topic base: s14clock/<chip id>
@@ -51,6 +51,9 @@ static uint32_t _mq_override_until = 0; // millis(), 0 = no expiry
 static uint32_t _mq_last_try = 0;
 static float    _mq_q5 = -1;            // 5-hour quota %, -1 = unknown
 static float    _mq_qw = -1;            // weekly quota %, -1 = unknown
+static double   _mq_q5_reset = 0;       // end of the 5-hour window, Unix s; 0 = unknown
+static int      _mq_box_lit = -2;       // lit box segments last drawn; -2 = none yet
+static uint32_t _mq_box_at = 0;         // millis() of the last box check
 
 //________________________________________________________________________________
 // settings
@@ -129,6 +132,15 @@ void mqttShow(const char *text, uint32_t seconds, int8_t transition = -1) {
 	mqArm(seconds);
 }
 
+// Draw the box for the time now. Does nothing if the lit count did not change,
+// unless force is set.
+static void mqBoxUpdate(bool force) {
+	const int lit = barBoxLit((double) time(nullptr), _mq_q5_reset);
+	if (!force && lit == _mq_box_lit) return;
+	_mq_box_lit = lit;
+	barSetBox(barBoxSet(_mq_q5_reset, lit), lit >= 0);
+}
+
 // Show the quota bar for <seconds> (0 = until cleared), with the last known
 // 5-hour and weekly values. An unknown value leaves its half blank.
 void mqttShowBar(uint32_t seconds) {
@@ -138,6 +150,7 @@ void mqttShowBar(uint32_t seconds) {
 	barLayout(codes, n, _mq_q5, _mq_qw);
 	_excess = _excess_shift = _excess_release = 0;
 	clearAll();
+	mqBoxUpdate(true);
 	_bar_active = 1;
 	for (int i = 0; i < n; i++) writeAscii(i, codes[i]);
 	_input = 0x04;                    // same "fixed message" mode as showMessage()
@@ -318,11 +331,13 @@ static void mqCallback(char *topic, byte *payload, unsigned int len) {
 		mqttShowBar(_mq.duration);
 	}
 	else if (leaf == "quota") {
-		// {"five_hour":16.67,"weekly":50,"duration":300}  every key is optional
+		// {"five_hour":16.67,"weekly":50,"five_hour_resets_at":1796900400,"duration":300}
+		// every key is optional; five_hour_resets_at is in Unix seconds
 		StaticJsonDocument<256> j;
 		if (deserializeJson(j, msg)) return;
 		if (j.containsKey("five_hour")) _mq_q5 = constrain(j["five_hour"].as<float>(), 0.0f, 100.0f);
 		if (j.containsKey("weekly")) _mq_qw = constrain(j["weekly"].as<float>(), 0.0f, 100.0f);
+		if (j.containsKey("five_hour_resets_at")) _mq_q5_reset = j["five_hour_resets_at"].as<double>();
 		uint32_t secs = j.containsKey("duration") ? (uint32_t) constrain(j["duration"].as<long>(), 0L, 86400L) : _mq.duration;
 		mqttShowBar(secs);
 	}
@@ -441,6 +456,11 @@ void mqttLoop() {
 		_mq_override = false;
 		_mq_override_until = 0;
 		mqPublishState();
+	}
+	// The box shows the time left, so check it while the gauges show.
+	if (_bar_active && millis() - _mq_box_at >= 1000) {
+		_mq_box_at = millis();
+		mqBoxUpdate(false);
 	}
 	// Timed override expired.
 	if (_mq_override && _mq_override_until && (int32_t) (millis() - _mq_override_until) >= 0) {
