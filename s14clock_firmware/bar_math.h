@@ -20,16 +20,16 @@
 //
 // Each digit has BAR_STEPS fill levels (one per segment), so a 9-digit bar
 // has 126 steps. Fill order inside one digit, for a bar lit from the left:
-// column by column, the upper segment before the lower one, the full-width
-// top and bottom bars last:
+// column by column, the upper segment before the lower one; the full-width
+// top and bottom bars come before the last column:
 //    1 f  upper-left vertical      8 j  upper-right diagonal
 //    2 e  lower-left vertical      9 g2 right middle bar
 //    3 h  upper-left diagonal     10 m  lower-right diagonal
-//    4 g1 left middle bar         11 b  upper-right vertical
-//    5 k  lower-left diagonal     12 c  lower-right vertical
-//    6 i  upper center vertical   13 a  top bar
-//    7 l  lower center vertical   14 d  bottom bar (all 14 segments lit)
-// A bar lit from the right uses the mirror order: b c j g2 m i l h g1 k f e a d.
+//    4 g1 left middle bar         11 a  top bar
+//    5 k  lower-left diagonal     12 d  bottom bar
+//    6 i  upper center vertical   13 b  upper-right vertical
+//    7 l  lower center vertical   14 c  lower-right vertical (all 14 lit)
+// A bar lit from the right uses the mirror order: b c j g2 m i l h g1 k a d f e.
 //
 // Character codes (valid only while the bar is shown, see bar.h):
 //   BAR_LEFT(1..13)  = 0xE1..0xED   partial digit, filled from the left
@@ -244,10 +244,10 @@ static inline BarSegments barSegmentsFromFont(const uint32_t *f) {
 // Mask for one bar code. Returns 0 for other codes.
 static inline uint32_t barMaskFor(const BarSegments *s, uint8_t code) {
 	const uint32_t fromLeft[BAR_STEPS] = {
-		s->f, s->e, s->h, s->g1, s->k, s->i, s->l, s->j, s->g2, s->m, s->b, s->c, s->a, s->d,
+		s->f, s->e, s->h, s->g1, s->k, s->i, s->l, s->j, s->g2, s->m, s->a, s->d, s->b, s->c,
 	};
 	const uint32_t fromRight[BAR_STEPS] = {
-		s->b, s->c, s->j, s->g2, s->m, s->i, s->l, s->h, s->g1, s->k, s->f, s->e, s->a, s->d,
+		s->b, s->c, s->j, s->g2, s->m, s->i, s->l, s->h, s->g1, s->k, s->a, s->d, s->f, s->e,
 	};
 	const uint32_t *order = 0;
 	int n = 0;

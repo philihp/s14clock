@@ -58,7 +58,7 @@ The numbers show the percent used, rounded down. Thus the gauges rise like a tac
 | 7.8 % | `7` in digit 1, digit 2 blank | digit 23 blank, `7` in digit 24 |
 | no value yet | `--` | `--` |
 
-Each digit of a bar has 14 steps, one for each segment, so each bar has 126 steps (1 step = 0.79 %). In one digit, the segments come on one at a time, column by column. In each column, the upper segment comes on before the lower segment. The top bar and the bottom bar go across the full digit, so they come on last.
+Each digit of a bar has 14 steps, one for each segment, so each bar has 126 steps (1 step = 0.79 %). In one digit, the segments come on one at a time, column by column. In each column, the upper segment comes on before the lower segment. The top bar and the bottom bar come on before the last column.
 
 | Step | Bar from the left | Bar from the right |
 |---|---|---|
@@ -72,10 +72,10 @@ Each digit of a bar has 14 steps, one for each segment, so each bar has 126 step
 | 8 | upper-right diagonal | upper-left diagonal |
 | 9 | right middle bar | left middle bar |
 | 10 | lower-right diagonal | lower-left diagonal |
-| 11 | upper-right vertical | upper-left vertical |
-| 12 | lower-right vertical | lower-left vertical |
-| 13 | top bar | top bar |
-| 14 | bottom bar (all 14 segments) | bottom bar (all 14 segments) |
+| 11 | top bar | top bar |
+| 12 | bottom bar | bottom bar |
+| 13 | upper-right vertical | upper-left vertical |
+| 14 | lower-right vertical (all 14 segments) | lower-left vertical (all 14 segments) |
 
 Examples:
 
