@@ -108,6 +108,41 @@ static void box(void) {
 	barBoxOrder(o1, R);
 	barBoxOrder(o2, R + W);
 	CHECK(memcmp(o1, o2, sizeof(o1)) != 0, "the next window has the same order");
+
+	// Top to bottom: positions 4*lv .. 4*lv+3 hold exactly level lv, for many windows.
+	// Each level is a different order in at least one window (the shuffle works).
+	int moved[BAR_BOX_LEVELS] = { 0 };
+	uint32_t allSeen = 0;
+	for (int w = 0; w < 50; w++) {
+		uint8_t o[BAR_BOX_INNER];
+		barBoxOrder(o, R + w * W);
+		uint32_t seen = 0;
+		for (int lv = 0; lv < BAR_BOX_LEVELS; lv++) {
+			uint32_t want = 0, got = 0;
+			for (int i = 0; i < BAR_BOX_PER_LEVEL; i++) {
+				want |= 1UL << BAR_BOX_LEVEL[lv][i];
+				got |= 1UL << o[lv * BAR_BOX_PER_LEVEL + i];
+				if (o[lv * BAR_BOX_PER_LEVEL + i] != BAR_BOX_LEVEL[lv][i]) moved[lv] = 1;
+			}
+			CHECK(got == want, "window %d: level %d has the wrong segments", w, lv);
+			seen |= got;
+		}
+		allSeen |= seen;
+		CHECK(seen == BAR_BOX_ALL, "window %d: order is not all 20 segments", w);
+	}
+	for (int lv = 0; lv < BAR_BOX_LEVELS; lv++) CHECK(moved[lv], "level %d is never shuffled", lv);
+	CHECK(allSeen == BAR_BOX_ALL, "the levels do not cover all 20 segments");
+
+	// The levels by segment: level 1 = upper verticals, level 5 = lower diagonals.
+	BarSegments sv = barSegmentsFromFont(asciiA_v3);
+	uint32_t l1, r1, l0, r0;
+	barBoxMasks(&sv, 0, &l0, &r0);
+	uint32_t lvl1 = 0, lvl5 = 0;
+	for (int i = 0; i < 4; i++) { lvl1 |= 1UL << BAR_BOX_LEVEL[0][i]; lvl5 |= 1UL << BAR_BOX_LEVEL[4][i]; }
+	barBoxMasks(&sv, lvl1, &l1, &r1);
+	CHECK((l1 & ~l0) == (sv.i | sv.b) && (r1 & ~r0) == (sv.f | sv.i), "level 1 is not the upper verticals");
+	barBoxMasks(&sv, lvl5, &l1, &r1);
+	CHECK((l1 & ~l0) == (sv.k | sv.m) && (r1 & ~r0) == (sv.k | sv.m), "level 5 is not the lower diagonals");
 	printf("order for window end %.0f:", R);
 	for (int i = 0; i < BAR_BOX_INNER; i++) printf(" %d", o1[i]);
 	printf("\n");

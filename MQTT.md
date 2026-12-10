@@ -96,7 +96,17 @@ The 20 segments inside the box show the time left in the 5-hour window. These ar
 | Each 1/21 of the window (about 14.3 minutes) | 1 less | |
 | Last 1/21 of the window, and after its end | 0 | `[  ]` |
 
-The segments go out in a random order. The order is the same for all of one window, and a new window has a new order. A PCG32 generator, seeded with the window end time rounded to the minute, shuffles the 20 segments. Thus a few seconds of difference in the end time do not change the order.
+The segments go out from top to bottom, in 5 levels of 4 segments:
+
+| Level | Segments |
+|---|---|
+| 1 | Upper verticals: the upper center vertical of each digit, and the 2 upper verticals between the digits |
+| 2 | Upper diagonals |
+| 3 | Middle bars |
+| 4 | Lower verticals: the lower center vertical of each digit, and the 2 lower verticals between the digits |
+| 5 | Lower diagonals |
+
+Inside one level, the order is random. The order is the same for all of one window, and a new window has a new order. A PCG32 generator, seeded with the window end time rounded to the minute, shuffles each level. Thus a few seconds of difference in the end time do not change the order.
 
 The clock calculates the box from its own NTP time once each second while the gauges show. It needs the window end time in `five_hour_resets_at` (section 5). If the clock does not have that time, or its NTP time is not set, the box digits stay dark.
 

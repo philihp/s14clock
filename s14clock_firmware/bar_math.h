@@ -130,9 +130,15 @@ static inline void barLayout(uint8_t *out, int n, float fiveHourPct, float weekl
 // The window has BAR_BOX_STATES equal parts (21 parts of about 14.3 minutes).
 // In part p (0 = first), 20 - p segments are lit.
 //
-// The order in which the segments go out is random, but the same for one
-// window: a PCG32 generator, seeded with the window end time rounded to the
-// minute, shuffles the 20 segments (Fisher-Yates). The next window gets a
+// The segments go out from top to bottom, in 5 levels of 4 segments:
+//   1  upper verticals     left i, left b, right f, right i
+//   2  upper diagonals     left h, left j, right h, right j
+//   3  middle bars         left g1, left g2, right g1, right g2
+//   4  lower verticals     left l, left c, right e, right l
+//   5  lower diagonals     left k, left m, right k, right m
+// Inside each level the order is random, but the same for one window: a
+// PCG32 generator, seeded with the window end time rounded to the minute,
+// shuffles each level (Fisher-Yates), level 1 first. The next window gets a
 // new order.
 //
 // Inside segment index (bit in a box set):
@@ -186,16 +192,31 @@ static inline uint32_t barPcgBounded(BarPcg *r, uint32_t bound) {
 	}
 }
 
+#define BAR_BOX_LEVELS     5
+#define BAR_BOX_PER_LEVEL  4
+
+// Inside segment indexes, by level, top to bottom (see the table above).
+static const uint8_t BAR_BOX_LEVEL[BAR_BOX_LEVELS][BAR_BOX_PER_LEVEL] = {
+	{ 3, 8, 18, 13 },    // upper verticals:  L i, L b, R f, R i
+	{ 2, 4, 12, 14 },    // upper diagonals:  L h, L j, R h, R j
+	{ 0, 1, 10, 11 },    // middle bars:      L g1, L g2, R g1, R g2
+	{ 6, 9, 19, 16 },    // lower verticals:  L l, L c, R e, R l
+	{ 5, 7, 15, 17 },    // lower diagonals:  L k, L m, R k, R m
+};
+
 // order[0] goes out first, order[19] last.
 static inline void barBoxOrder(uint8_t *order, double resetsAt) {
 	BarPcg r;
-	for (int i = 0; i < BAR_BOX_INNER; i++) order[i] = (uint8_t) i;
 	barPcgSeed(&r, (uint64_t) ((resetsAt + 30) / 60), BAR_PCG_STREAM);
-	for (int i = BAR_BOX_INNER - 1; i > 0; i--) {
-		const int j = (int) barPcgBounded(&r, (uint32_t) i + 1);
-		const uint8_t t = order[i];
-		order[i] = order[j];
-		order[j] = t;
+	for (int lv = 0; lv < BAR_BOX_LEVELS; lv++) {
+		uint8_t *o = order + lv * BAR_BOX_PER_LEVEL;
+		for (int i = 0; i < BAR_BOX_PER_LEVEL; i++) o[i] = BAR_BOX_LEVEL[lv][i];
+		for (int i = BAR_BOX_PER_LEVEL - 1; i > 0; i--) {
+			const int j = (int) barPcgBounded(&r, (uint32_t) i + 1);
+			const uint8_t t = o[i];
+			o[i] = o[j];
+			o[j] = t;
+		}
 	}
 }
 
