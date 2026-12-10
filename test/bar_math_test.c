@@ -59,7 +59,10 @@ static void segments(const char *name, const uint32_t *f) {
 	CHECK(barMaskFor(&s, BAR_LEFT(1)) == s.f, "%s: left step 1 is not the upper-left vertical", name);
 	CHECK(barMaskFor(&s, BAR_LEFT(2)) == (s.f | s.e), "%s: left step 2 is not f e", name);
 	CHECK(barMaskFor(&s, BAR_RIGHT(1)) == s.b, "%s: right step 1 is not the upper-right vertical", name);
-	CHECK(barMaskFor(&s, BAR_RIGHT(13)) == (barMaskFor(&s, BAR_FULL) & ~s.d), "%s: right step 13 is not all but d", name);
+	CHECK(barMaskFor(&s, BAR_RIGHT(13)) == (barMaskFor(&s, BAR_FULL) & ~s.e), "%s: right step 13 is not all but e", name);
+	CHECK(barMaskFor(&s, BAR_LEFT(13)) == (barMaskFor(&s, BAR_FULL) & ~s.c), "%s: left step 13 is not all but c", name);
+	CHECK((barMaskFor(&s, BAR_LEFT(12)) ^ barMaskFor(&s, BAR_LEFT(10))) == (s.a | s.d), "%s: left steps 11-12 are not a d", name);
+	CHECK((barMaskFor(&s, BAR_RIGHT(12)) ^ barMaskFor(&s, BAR_RIGHT(10))) == (s.a | s.d), "%s: right steps 11-12 are not a d", name);
 	for (int n = 1; n <= 13; n++) {
 		uint32_t l = barMaskFor(&s, BAR_LEFT(n)), r = barMaskFor(&s, BAR_RIGHT(n));
 		uint32_t next = n < 13 ? barMaskFor(&s, BAR_LEFT(n + 1)) : barMaskFor(&s, BAR_FULL);
