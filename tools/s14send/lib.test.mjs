@@ -57,3 +57,8 @@ test('settingsFromEnv uses defaults and needs a topic', () => {
   })
   assert.throws(() => settingsFromEnv({}), /S14_TOPIC/)
 })
+
+test('show passes a known transition and rejects others', () => {
+  assert.equal(send(['show', 'HI', '--transition', 'flash']).payload, '{"text":"HI","transition":"flash"}')
+  assert.throws(() => send(['show', 'HI', '--transition', 'sparkle']), /must be one of/)
+})

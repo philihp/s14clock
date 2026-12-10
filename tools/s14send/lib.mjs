@@ -38,6 +38,15 @@ export const quotaMessage = (base) => (flags) => {
     : fail('quota needs --five-hour and/or --weekly')
 }
 
+export const TRANSITIONS = ['none', 'shutter', 'shift', 'drip', 'flip', 'flash', 'spin']
+
+const transitionFlag = (flags) => {
+  const name = flags.transition
+  return name === undefined || TRANSITIONS.includes(name)
+    ? name
+    : fail(`--transition must be one of ${TRANSITIONS.join(', ')}`)
+}
+
 // Topic and payload for a "show" command.
 export const showMessage = (base) => (text, flags) =>
   text
@@ -46,6 +55,7 @@ export const showMessage = (base) => (text, flags) =>
         payload: JSON.stringify(reject(isNil, {
           text: text.slice(0, 48),
           duration: numberFlag('duration', seconds)(flags),
+          transition: transitionFlag(flags),
         })),
       }
     : fail('show needs a message')
@@ -74,7 +84,7 @@ export const settingsFromEnv = pipe(
 
 export const usage = always(`usage:
   s14send quota [--five-hour PCT] [--weekly PCT] [--duration SECONDS]
-  s14send show "MESSAGE" [--duration SECONDS]
+  s14send show "MESSAGE" [--duration SECONDS] [--transition none|shutter|shift|drip|flip|flash|spin]
   s14send clear
 
 environment:

@@ -117,6 +117,7 @@ const uint32_t *asciiB_c = asciiB_v3_c;
 #define DISP_REENTRANT		(1<<5)
 #define DISP_FORCE			(1<<6)
 #define DISP_TRANSOPT       (1<<7)
+#define DISP_OWNTRANS       (1<<12)	// with DISP_FORCE: keep the transition in bits 0-2
 
 
 #define OPT_ROTATED	(1<<3)
@@ -330,7 +331,10 @@ uint8_t writeString(const char *s, uint16_t opt=0) {
 		_next_transition = 0;
 	}//if
 	*/
-	if (opt&DISP_FORCE) {
+	if (opt&DISP_OWNTRANS) {
+		// The caller chose the transition (bits 0-2), e.g. an MQTT message.
+	}//if
+	else if (opt&DISP_FORCE) {
 		opt &= 0xfff8;
 		if (_settings.options & OPT_MTRANS) {
 			_last_transition++;
@@ -342,6 +346,7 @@ uint8_t writeString(const char *s, uint16_t opt=0) {
 			opt |= _settings.options&0x07;
 		}//else
 	}//if
+	opt &= ~DISP_OWNTRANS;	// writeAscii() reads bits 8+ as a numeric set
 
 	if (opt&DISP_CLEAR) clearAll();
 	if (opt&DISP_REENTRANT) {
@@ -1186,6 +1191,7 @@ void handleUpdateComplete() {
 }
 
 void showMessage(const char *sp);
+void showMessageWith(const char *sp, int8_t transition);
 
 void handleFix() {
 	showMessage(server.arg("message").c_str());
@@ -1490,6 +1496,12 @@ char* wordTime(char *p, char format) {
 
 //________________________________________________________________________________
 void showMessage(const char *sp) {
+	showMessageWith(sp, -1);
+}
+
+// transition: 0..6 (DISP_NONE .. DISP_SPIN) to use that transition,
+// -1 to use the transition from the settings.
+void showMessageWith(const char *sp, int8_t transition) {
 	char out1[50] = "";
 	char out2[50] = "";
 	//uint16_t opt = DISP_CLEAR|DISP_FORCE;
@@ -1497,6 +1509,7 @@ void showMessage(const char *sp) {
 	_input = 0x04;
 	//_next_transition = _settings.options&0x07;
 	macroSub(&opt, out1, sp);
+	if (transition >= 0 && transition <= DISP_SPIN) opt = (opt & 0xfff8) | transition | DISP_OWNTRANS;
 	strftime(out2, sizeof(out2), out1, _tm);
 	clearAll();
 	writeString(out2, opt);
