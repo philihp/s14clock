@@ -5,13 +5,16 @@
 //   digit:  1  2 | 3 ........ N/2 | N/2+1 ...... N-2 | N-1  N
 //           5h % | 5-hour bar  -> | <-  weekly bar   | wk %
 //
-//   Number digits: the percent remaining, rounded down. 100 shows "FU",
+//   Number digits: the percent, rounded down. 100 shows "FU",
 //   below 10 shows one digit at the border ("7 " on the left, " 7" on the
 //   right), and an unknown value shows "--".
-//   Left bar  (digits 3 .. N/2):    5-hour quota remaining. Lit from next to
-//                                    its number; it drains toward the number.
-//   Right bar (digits N/2+1 .. N-2): weekly quota remaining. Lit from next to
-//                                    its number; it drains toward the number.
+//   Left bar  (digits 3 .. N/2):    5-hour percent. Lit from next to its
+//                                    number; it grows away from the number.
+//   Right bar (digits N/2+1 .. N-2): weekly percent. Lit from next to its
+//                                    number; it grows away from the number.
+//
+//   The firmware shows any percent. desk-agent sends the quota used, so the
+//   gauges rise like a tachometer and FU means the limit is reached.
 //
 // Each digit has BAR_STEPS fill levels (one per segment), so a 10-digit bar
 // has 140 steps. Fill order inside one digit, for a bar lit from the left:

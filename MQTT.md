@@ -29,8 +29,8 @@ The clock uses MQTT discovery. Home Assistant shows one device, **S14Clock**, wi
 | Clear | button | Removes the message or the bar. The clock shows its usual content again. |
 | Override | binary sensor | `on` while a message or the bar is on the clock. |
 | Brightness | number 0–3 | Display brightness. The clock saves it. |
-| 5-hour quota | number (%) | Remaining 5-hour quota. A new value shows the quota bar. |
-| Weekly quota | number (%) | Remaining weekly quota. A new value shows the quota bar. |
+| 5-hour quota used | number (%) | Used 5-hour quota. A new value shows the quota gauges. |
+| Weekly quota used | number (%) | Used weekly quota. A new value shows the quota gauges. |
 
 When you push the clock button during a message, the message stops. The **Override** sensor then changes to `off`.
 
@@ -40,17 +40,17 @@ The display shows two gauges, one in each half. Each gauge has a number and a ba
 
 ```
  digit:  1  2 | 3  4  5  6  7  8  9 10 11 12 | 13 14 15 16 17 18 19 20 21 22 | 23 24
-         5h % | [## 5-hour remaining ##>     |      <## weekly remaining ##] | wk %
+         5h % | [## 5-hour used ##>          |           <## weekly used ##] | wk %
 ```
 
 - **Digits 1–2: 5-hour quota, in percent.**
-- **Digits 3–12: 5-hour bar.** The bar starts next to the number. When the quota decreases, the bar becomes shorter toward the number.
-- **Digits 13–22: weekly bar.** The bar starts next to the weekly number. When the quota decreases, the bar becomes shorter toward that number.
+- **Digits 3–12: 5-hour bar.** The bar starts next to the number. When you use more quota, the bar becomes longer, away from the number.
+- **Digits 13–22: weekly bar.** The bar starts next to the weekly number. When you use more quota, the bar becomes longer, away from that number.
 - **Digits 23–24: weekly quota, in percent.**
 
-The numbers show the percent remaining, rounded down:
+The numbers show the percent used, rounded down. Thus the gauges rise like a tachometer, and `FU` means that you reached the limit:
 
-| Remaining | 5-hour number (digits 1–2) | Weekly number (digits 23–24) |
+| Used | 5-hour number (digits 1–2) | Weekly number (digits 23–24) |
 |---|---|---|
 | 100 % | `FU` | `FU` |
 | 42.9 % | `42` | `42` |
@@ -78,8 +78,8 @@ Each digit of a bar has 14 steps, one for each segment, so each bar has 140 step
 
 Examples:
 
-- 16.67 % of the 5-hour quota: digits 1–2 show `16`. That is 23 of 140 steps, so digit 3 is full, digit 4 has 9 segments, and digits 5–12 are empty.
-- 50 % of the weekly quota: digits 23–24 show `50`. That is 70 steps, so digits 18–22 are full and digits 13–17 are empty.
+- 16.67 % of the 5-hour quota used: digits 1–2 show `16`. That is 23 of 140 steps, so digit 3 is full, digit 4 has 9 segments, and digits 5–12 are empty.
+- 50 % of the weekly quota used: digits 23–24 show `50`. That is 70 steps, so digits 18–22 are full and digits 13–17 are empty.
 
 If the clock has no value for a half, that bar stays empty and its number shows `--`. The firmware finds the segments from the characters of the font (`L`, `H`, `K`, `X`, `F`, `T`, `u`, `\`, `'`, `-`, `_`). Thus the bar works on all hardware versions and also when the display is rotated. On 12-digit hardware, each half has 2 number digits and a 4-digit bar.
 
@@ -100,7 +100,7 @@ If the clock has no value for a half, that bar stays empty and its number shows 
 | `<base>/status` | from clock | `online` or `offline` (last will). Retained. |
 | `<base>/message`, `/override`, `/duration`, `/brightness`, `/quota/five_hour`, `/quota/weekly` | from clock | Current state. Retained. |
 
-All percent values are the **remaining** quota, not the used quota.
+All percent values are the **used** quota. The firmware shows any percent that it gets; desk-agent sends the used quota.
 
 ## 6. Send from a computer
 

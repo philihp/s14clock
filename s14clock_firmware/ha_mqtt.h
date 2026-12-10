@@ -11,8 +11,8 @@
 //       button        Clear          go back to the normal clock
 //       binary_sensor Override       ON while a message overrides the clock
 //       number        Brightness     0..3
-//       number        5-hour quota   % remaining, shows the quota bar
-//       number        Weekly quota   % remaining, shows the quota bar
+//       number        5-hour quota used   %, shows the quota gauges
+//       number        Weekly quota used   %, shows the quota gauges
 //   - JSON topics for scripts:
 //       <base>/show   {"text":"MEETING IN 10","duration":600}
 //       <base>/quota  {"five_hour":16.67,"weekly":50,"duration":300}
@@ -48,8 +48,8 @@ static char     _mq_msg[MQTT_MSG_MAX + 1] = "";
 static bool     _mq_override = false;
 static uint32_t _mq_override_until = 0; // millis(), 0 = no expiry
 static uint32_t _mq_last_try = 0;
-static float    _mq_q5 = -1;            // 5-hour quota % remaining, -1 = unknown
-static float    _mq_qw = -1;            // weekly quota % remaining, -1 = unknown
+static float    _mq_q5 = -1;            // 5-hour quota %, -1 = unknown
+static float    _mq_qw = -1;            // weekly quota %, -1 = unknown
 
 //________________________________________________________________________________
 // settings
@@ -234,7 +234,7 @@ static void mqPublishDiscovery() {
 
 	JsonObject q5 = cmps.createNestedObject("quota_five_hour");
 	q5["p"] = "number";
-	q5["name"] = "5-hour quota";
+	q5["name"] = "5-hour quota used";
 	q5["uniq_id"] = uid + "quota_five_hour";
 	q5["cmd_t"] = mqTopic("quota/five_hour/set");
 	q5["stat_t"] = mqTopic("quota/five_hour");
@@ -247,7 +247,7 @@ static void mqPublishDiscovery() {
 
 	JsonObject qw = cmps.createNestedObject("quota_weekly");
 	qw["p"] = "number";
-	qw["name"] = "Weekly quota";
+	qw["name"] = "Weekly quota used";
 	qw["uniq_id"] = uid + "quota_weekly";
 	qw["cmd_t"] = mqTopic("quota/weekly/set");
 	qw["stat_t"] = mqTopic("quota/weekly");
