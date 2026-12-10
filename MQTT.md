@@ -46,22 +46,31 @@ The bar uses two halves of the display:
 - **Left half (digits 1–12): 5-hour quota.** The bar starts at the left border. When the quota decreases, the bar becomes shorter toward the left border.
 - **Right half (digits 13–24): weekly quota.** The bar starts at the right border. When the quota decreases, the bar becomes shorter toward the right border.
 
-Each digit has 5 steps, so each half has 60 steps (1 step = 1.67 %). In one digit, the segments come on in columns:
+Each digit has 14 steps, one for each segment, so each half has 168 steps (1 step = 0.6 %). In one digit, the segments come on one at a time, column by column. In each column, the upper segment comes on before the lower segment. The top bar and the bottom bar go across the full digit, so they come on last.
 
 | Step | Bar from the left | Bar from the right |
 |---|---|---|
-| 1 | left verticals | right verticals |
-| 2 | + left diagonals, left middle bar | + right diagonals, right middle bar |
-| 3 | + center verticals | + center verticals |
-| 4 | + right diagonals, right middle bar | + left diagonals, left middle bar |
-| 5 | all 14 segments | all 14 segments |
+| 1 | upper-left vertical | upper-right vertical |
+| 2 | lower-left vertical | lower-right vertical |
+| 3 | upper-left diagonal | upper-right diagonal |
+| 4 | left middle bar | right middle bar |
+| 5 | lower-left diagonal | lower-right diagonal |
+| 6 | upper center vertical | upper center vertical |
+| 7 | lower center vertical | lower center vertical |
+| 8 | upper-right diagonal | upper-left diagonal |
+| 9 | right middle bar | left middle bar |
+| 10 | lower-right diagonal | lower-left diagonal |
+| 11 | upper-right vertical | upper-left vertical |
+| 12 | lower-right vertical | lower-left vertical |
+| 13 | top bar | top bar |
+| 14 | bottom bar (all 14 segments) | bottom bar (all 14 segments) |
 
 Examples:
 
 - 16.67 % of the 5-hour quota (2/12): digits 1–2 are full and digits 3–12 are empty.
 - 50 % of the weekly quota: digits 13–18 are empty and digits 19–24 are full.
 
-If the clock has no value for a half, that half stays empty. The firmware finds the segments from the letters of the font (L, H, K, X, F, T, -, _). Thus the bar works on all hardware versions and also when the display is rotated. On 12-digit hardware, each half has 6 digits.
+If the clock has no value for a half, that half stays empty. The firmware finds the segments from the characters of the font (`L`, `H`, `K`, `X`, `F`, `T`, `u`, `\`, `'`, `-`, `_`). Thus the bar works on all hardware versions and also when the display is rotated. On 12-digit hardware, each half has 6 digits.
 
 ## 5. MQTT topics
 
@@ -130,5 +139,5 @@ actions:
 ## Notes
 
 - The firmware tries to connect to the broker every 5 seconds. During a try, the web page and the button do not respond for a maximum of 2 seconds. The display continues to work, because a timer interrupt drives it.
-- While the bar is on the clock, character codes `0xF1`–`0xFC` are bar segments. At other times they are Aurebesh characters, as before.
+- While the bar is on the clock, character codes `0xE1`–`0xFD` are bar segments. At other times they are Aurebesh characters, as before.
 - `test/bar_math_test.c` tests the bar layout and the segment groups on all font tables: `cc -std=c99 -o /tmp/bar_test test/bar_math_test.c && /tmp/bar_test`
