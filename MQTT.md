@@ -89,7 +89,7 @@ If the clock has no value for a half, that bar stays empty and its number shows 
 
 | Topic | Direction | Payload |
 |---|---|---|
-| `<base>/show` | to clock | `{"text":"MEETING IN 10","duration":600}`. `duration` is optional. |
+| `<base>/show` | to clock | `{"text":"MEETING IN 10","duration":600,"transition":"flash"}`. `duration` and `transition` are optional. `transition` is `none`, `shutter`, `shift`, `drip`, `flip`, `flash` or `spin` (or 0–6). Without it, the clock uses the transition in its settings. |
 | `<base>/quota` | to clock | `{"five_hour":16.67,"weekly":50,"duration":300}`. All keys are optional. |
 | `<base>/clear` | to clock | Any payload. |
 | `<base>/message/set` | to clock | Plain text. Uses the Duration value. |

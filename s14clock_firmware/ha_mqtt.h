@@ -14,7 +14,7 @@
 //       number        5-hour quota used   %, shows the quota gauges
 //       number        Weekly quota used   %, shows the quota gauges
 //   - JSON topics for scripts:
-//       <base>/show   {"text":"MEETING IN 10","duration":600}
+//       <base>/show   {"text":"MEETING IN 10","duration":600,"transition":"flash"}
 //       <base>/quota  {"five_hour":16.67,"weekly":50,"duration":300}
 //     "duration" is optional in both; without it the Duration entity is used.
 //
@@ -24,6 +24,7 @@
 
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
+#include "transitions.h"
 
 #define MQTT_MSG_MAX       48     // showMessage() buffers are 50 bytes
 #define MQTT_RETRY_MS      5000
@@ -119,11 +120,12 @@ static void mqBarOff() {
 	_bar_active = 0;
 }
 
-// Show a message for <seconds> (0 = until cleared).
-void mqttShow(const char *text, uint32_t seconds) {
+// Show a message for <seconds> (0 = until cleared). transition: 0..6, or
+// -1 for the transition in the clock's settings.
+void mqttShow(const char *text, uint32_t seconds, int8_t transition = -1) {
 	mqBarOff();
 	strlcpy(_mq_msg, text, sizeof(_mq_msg));
-	showMessage(_mq_msg);
+	showMessageWith(_mq_msg, transition);
 	mqArm(seconds);
 }
 
@@ -330,7 +332,11 @@ static void mqCallback(char *topic, byte *payload, unsigned int len) {
 		if (deserializeJson(j, msg)) return;
 		const char *text = j["text"] | "";
 		uint32_t secs = j.containsKey("duration") ? (uint32_t) constrain(j["duration"].as<long>(), 0L, 86400L) : _mq.duration;
-		if (*text) mqttShow(text, secs);
+		// "transition": a name ("flash") or a number 0..6; absent or unknown = the clock's setting
+		int8_t transition = -1;
+		if (j["transition"].is<const char*>()) transition = (int8_t) transitionFromName(j["transition"].as<const char*>());
+		else if (j["transition"].is<int>()) transition = (int8_t) constrain(j["transition"].as<int>(), -1, TRANSITION_COUNT - 1);
+		if (*text) mqttShow(text, secs, transition);
 		else mqttClear();
 	}
 }
