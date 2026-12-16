@@ -40,6 +40,83 @@ static void layout(int n, float five, float week, const char *expect) {
 	CHECK(!strcmp(got, expect), "n=%d 5h=%.4f wk=%.4f\n  want %s\n  got  %s", n, five, week, expect, got);
 }
 
+// Like layout(), for a layout that is not the default. Number digits can be
+// at any position.
+static void custom(int n, const BarLayoutCfg *c, float five, float week, const char *expect) {
+	uint8_t out[24];
+	char got[25];
+	barLayoutDraw(out, n, c, five, week);
+	for (int i = 0; i < n; i++) {
+		const BarZone a = c->zone[BAR_Z_NUM5], b = c->zone[BAR_Z_NUMW];
+		const int num = (i + 1 >= a.first && i + 1 <= a.last) || (i + 1 >= b.first && i + 1 <= b.last);
+		got[i] = num ? (out[i] == ' ' ? '.' : (char) out[i]) : sym(out[i]);
+	}
+	got[n] = 0;
+	CHECK(!strcmp(got, expect), "custom n=%d 5h=%.4f wk=%.4f\n  want %s\n  got  %s", n, five, week, expect, got);
+}
+
+static void check(const BarLayoutCfg *c, int n, int err, int za, int zb, const char *what) {
+	int a = -1, b = -1;
+	const int got = barLayoutCheck(c, n, &a, &b);
+	CHECK(got == err && (err == BAR_OK || a == za) && (err != BAR_ERR_OVERLAP || b == zb),
+	      "%s: want %d (%d, %d), got %d (%d, %d)", what, err, za, zb, got, a, b);
+}
+
+static void text(int n, const BarLayoutCfg *c, const char *expect) {
+	char got[25];
+	barLayoutText(got, n, c);
+	CHECK(!strcmp(got, expect), "text: want %s, got %s", expect, got);
+}
+
+static void layouts(void) {
+	BarLayoutCfg d = barLayoutDefault(24), c;
+	CHECK(sizeof(BarLayoutCfg) == 12, "the layout is %d bytes, want 12", (int) sizeof(BarLayoutCfg));
+	check(&d, 24, BAR_OK, 0, 0, "default 24");
+	c = barLayoutDefault(12); check(&c, 12, BAR_OK, 0, 0, "default 12");
+	c = barLayoutDefault(8);  check(&c, 8, BAR_OK, 0, 0, "default 8");
+	check(&d, 12, BAR_ERR_RANGE, BAR_Z_BOX, 0, "24-digit layout on 12 digits");
+	text(24, &d, "55>>>>>>>>>[]<<<<<<<<<WW");
+
+	// Direction: each bar is lit from the end that its flag gives.
+	c = d; c.flags ^= BAR_F_BAR5_RTL | BAR_F_BARW_RTL;
+	custom(24, &c, 16.67f, 50.0f, "16.......g#[]####7....50");
+	text(24, &c, "55<<<<<<<<<[]>>>>>>>>>WW");
+
+	// Numbers below 10: leading zero, or one digit at the left or the right.
+	c = d; c.flags |= BAR_F_NUM5_ZERO | BAR_F_NUMW_ZERO;
+	custom(24, &c, 7.8f, 5.0f, "07A........[]........f05");
+	custom(24, &c, 42.0f, 100.0f, "42###B.....[]#########FU");
+	custom(24, &c, -1.0f, 0.0f, "--.........[].........00");
+	c = d; c.flags ^= BAR_F_NUM5_RIGHT | BAR_F_NUMW_RIGHT;
+	custom(24, &c, 7.8f, 5.0f, ".7A........[]........f5.");
+	c.flags |= BAR_F_NUM5_ZERO;                  // the zero wins over the alignment
+	custom(24, &c, 7.8f, 5.0f, "07A........[]........f5.");
+
+	// Zones in another sequence, a hidden zone and digits that no zone uses.
+	const BarLayoutCfg m = { BAR_CFG_VERSION, { { 1, 2 }, { 7, 14 }, { 23, 24 }, { 15, 22 }, { 4, 5 } }, BAR_F_BARW_RTL };
+	check(&m, 24, BAR_OK, 0, 0, "numbers at the left, box at the right");
+	custom(24, &m, 50.0f, 25.0f, "50.25.####..........##[]");
+	text(24, &m, "55.WW.>>>>>>>><<<<<<<<[]");
+	c = m; c.zone[BAR_Z_BOX] = (BarZone) { 0, 0 }; c.zone[BAR_Z_NUMW] = (BarZone) { 0, 0 };
+	check(&c, 24, BAR_OK, 0, 0, "two zones hidden");
+	custom(24, &c, 50.0f, 25.0f, "50....####..........##..");
+	text(24, &c, "55....>>>>>>>><<<<<<<<..");
+	c = d; c.zone[BAR_Z_BAR5] = (BarZone) { 3, 3 };
+	check(&c, 24, BAR_OK, 0, 0, "a bar of one digit");
+	custom(24, &c, 50.0f, -1.0f, "507........[].........--");
+
+	// Errors.
+	c = d; c.version = 2;                         check(&c, 24, BAR_ERR_VERSION, 0, 0, "version");
+	c = d; c.flags = 0x40;                        check(&c, 24, BAR_ERR_VERSION, 0, 0, "unknown flag");
+	c = d; c.zone[BAR_Z_NUMW] = (BarZone) { 24, 25 }; check(&c, 24, BAR_ERR_RANGE, BAR_Z_NUMW, 0, "after the last digit");
+	c = d; c.zone[BAR_Z_BAR5] = (BarZone) { 0, 11 };  check(&c, 24, BAR_ERR_RANGE, BAR_Z_BAR5, 0, "only the last digit is set");
+	c = d; c.zone[BAR_Z_BAR5] = (BarZone) { 11, 3 };  check(&c, 24, BAR_ERR_RANGE, BAR_Z_BAR5, 0, "first after last");
+	c = d; c.zone[BAR_Z_NUM5] = (BarZone) { 1, 1 };   check(&c, 24, BAR_ERR_WIDTH, BAR_Z_NUM5, 0, "number of 1 digit");
+	c = d; c.zone[BAR_Z_BOX] = (BarZone) { 12, 14 };  check(&c, 24, BAR_ERR_WIDTH, BAR_Z_BOX, 0, "box of 3 digits");
+	c = d; c.zone[BAR_Z_BARW] = (BarZone) { 13, 22 }; check(&c, 24, BAR_ERR_OVERLAP, BAR_Z_BOX, BAR_Z_BARW, "bar on the box");
+	c = d; c.zone[BAR_Z_NUMW] = (BarZone) { 2, 3 };   check(&c, 24, BAR_ERR_OVERLAP, BAR_Z_NUM5, BAR_Z_NUMW, "number on a number");
+}
+
 static void segments(const char *name, const uint32_t *f) {
 	BarSegments s = barSegmentsFromFont(f);
 	uint32_t all[] = { s.a, s.b, s.c, s.d, s.e, s.f, s.g1, s.g2, s.h, s.i, s.j, s.k, s.l, s.m };
@@ -180,6 +257,7 @@ int main(void) {
 	CHECK(!barIsCode('A') && barIsCode(BAR_FULL) && barIsCode(BAR_RIGHT(13)) && barIsCode(BAR_BOX_LEFT) &&
 	      barIsCode(BAR_BOX_RIGHT) && !barIsCode(0xF0) && !barIsCode(0xFF) && !barIsCode(0xE0), "barIsCode");
 
+	layouts();
 	box();
 
 	segments("asciiA_v2", asciiA_v2);

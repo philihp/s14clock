@@ -12,6 +12,8 @@
 #define BAR_FONTS 4
 
 static volatile uint8_t _bar_active = 0;
+// The layout in use. Set by gaugesLoad() (gauges.h); read in the main loop only.
+static BarLayoutCfg _bar_cfg;
 static const uint32_t *_bar_font[BAR_FONTS];
 static uint32_t _bar_mask[BAR_FONTS][BAR_CODES];   // index: code - BAR_CODE_BASE
 static uint8_t  _bar_on[BAR_FONTS][BAR_CODES];
@@ -20,6 +22,11 @@ static BarSegments _bar_seg[BAR_FONTS];
 // loop, read by scan(). Each value is one 32-bit store, so it is atomic.
 static volatile uint32_t _bar_box_mask[BAR_FONTS][2];
 static volatile uint8_t  _bar_box_on[BAR_FONTS][2];
+
+// Digits that the gauges can use on this hardware.
+static inline int barDigits() {
+	return _num_of_digits > 24 ? 24 : _num_of_digits;
+}
 
 void barSetup(const uint32_t *a, const uint32_t *b, const uint32_t *ac, const uint32_t *bc) {
 	const uint32_t *fonts[BAR_FONTS] = { a, b, ac, bc };
