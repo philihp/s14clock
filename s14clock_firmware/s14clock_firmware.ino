@@ -653,6 +653,12 @@ void setupDisplay() {
 	//io_cfg.pull_down_en = GPIO_PULLDOWN_ENABLE;
 	//io_cfg.intr_type = GPIO_INTR_DISABLE;
 	gpio_config(&io_cfg);
+	// A digit pin carries the current of all lit segments of its digit. The
+	// font lights at most 10 segments, but a full quota bar digit lights all
+	// 14. At the default drive strength, one digit pin did not light a full
+	// digit. Set the strongest drive on all digit pins.
+	for (uint8_t i=0;i<_num_of_digits;i++)
+		gpio_set_drive_capability((gpio_num_t) digit_map[i], GPIO_DRIVE_CAP_3);
 
 
 	//_settings.brightness = 4;
