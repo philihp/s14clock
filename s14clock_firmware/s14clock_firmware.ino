@@ -937,6 +937,7 @@ void handleRoot() {
     "      <input type='text' name='message' value='~x' size='24' maxlength='24' autofocus>"
     "      <input type='submit' value='Send'>"
     "      &nbsp;<a href='/mqtt'>MQTT / Home Assistant</a>"
+    "      &nbsp;<a href='/gauges'>Quota gauges</a>"
     "    </fieldset>"
     "  </fieldset>"
     "  </form><br>"
@@ -1209,6 +1210,7 @@ void handleMsg() {
 }
 
 #include "ha_mqtt.h"
+#include "gauges.h"
 
 void handleReset() {
 	resetConfig();
@@ -1779,6 +1781,7 @@ void setup() {
 			
 			// Setup web server after WiFi is ready
 			mqttSetup();		// registers /mqtt before server.begin()
+			gaugesSetup();		// registers /gauges
 			setupWebServer();
 		}//if
 		else {

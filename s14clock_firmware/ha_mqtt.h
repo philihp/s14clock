@@ -5,6 +5,7 @@
 //   - MQTT settings, kept in their own Preferences namespace ("S14Mqtt"),
 //     so the original _settings blob does not change size
 //   - a /mqtt settings page on the web server
+//     (the /gauges page for the layout of the quota gauges is in gauges.h)
 //   - one Home Assistant device (device-based discovery) with entities:
 //       text          Message        show a message (clock tokens work)
 //       number        Duration       seconds a message stays (0 = until clear)
@@ -52,6 +53,7 @@ static uint32_t _mq_last_try = 0;
 static float    _mq_q5 = -1;            // 5-hour quota %, -1 = unknown
 static float    _mq_qw = -1;            // weekly quota %, -1 = unknown
 static double   _mq_q5_reset = 0;       // end of the 5-hour window, Unix s; 0 = unknown
+static double   _mq_box_reset = 0;      // window end that the box on the display uses
 static int      _mq_box_lit = -2;       // lit box segments last drawn; -2 = none yet
 static uint32_t _mq_box_at = 0;         // millis() of the last box check
 
@@ -135,31 +137,57 @@ void mqttShow(const char *text, uint32_t seconds, int8_t transition = -1) {
 // Draw the box for the time now. Does nothing if the lit count did not change,
 // unless force is set.
 static void mqBoxUpdate(bool force) {
-	const int lit = barBoxLit((double) time(nullptr), _mq_q5_reset);
+	const int lit = barBoxLit((double) time(nullptr), _mq_box_reset);
 	if (!force && lit == _mq_box_lit) return;
 	_mq_box_lit = lit;
-	barSetBox(barBoxSet(_mq_q5_reset, lit), lit >= 0);
+	barSetBox(barBoxSet(_mq_box_reset, lit), lit >= 0);
 }
 
-// Show the quota bar for <seconds> (0 = until cleared), with the last known
-// 5-hour and weekly values. An unknown value leaves its half blank.
-void mqttShowBar(uint32_t seconds) {
+static float _mq_bar_q5 = -1, _mq_bar_qw = -1;   // values of the bar on the display
+
+static void mqBarDraw() {
 	uint8_t codes[24];
-	int n = _num_of_digits > 24 ? 24 : _num_of_digits & ~1;
-	if (n < 8) return;               // needs 2 number digits + bar on each side
-	barLayout(codes, n, _mq_q5, _mq_qw);
+	const int n = barDigits();
+	barLayoutDraw(codes, n, &_bar_cfg, _mq_bar_q5, _mq_bar_qw);
+	for (int i = 0; i < n; i++) writeAscii(i, codes[i]);
+}
+
+// Draw the bar that is on the display again, after a change of the layout.
+void mqttRedrawBar() {
+	if (_bar_active && (_input & 0x04)) mqBarDraw();
+}
+
+// Show the gauges for <seconds> (0 = until cleared) with the given values.
+// An unknown value (negative) shows "--" and an empty bar.
+static void mqShowBarWith(uint32_t seconds, float q5, float qw, double resetsAt) {
 	// A bar that is already up is redrawn in place: desk-agent sends it again
 	// each minute while you use Claude, and a clear would blink the display.
 	if (!(_bar_active && (_input & 0x04))) {
 		_excess = _excess_shift = _excess_release = 0;
 		clearAll();
 	}
+	_mq_bar_q5 = q5;
+	_mq_bar_qw = qw;
+	_mq_box_reset = resetsAt;
 	mqBoxUpdate(true);
 	_bar_active = 1;
-	for (int i = 0; i < n; i++) writeAscii(i, codes[i]);
+	mqBarDraw();
 	_input = 0x04;                    // same "fixed message" mode as showMessage()
 	_mq_msg[0] = 0;
 	mqArm(seconds);
+}
+
+// Show the quota bar for <seconds> (0 = until cleared), with the last known
+// 5-hour and weekly values.
+void mqttShowBar(uint32_t seconds) {
+	mqShowBarWith(seconds, _mq_q5, _mq_qw, _mq_q5_reset);
+}
+
+// Show the gauges for <seconds>, so that you can see the layout. If no quota
+// value is known, sample values and a full box are shown.
+void mqttShowBarSample(uint32_t seconds) {
+	if (barKnown(_mq_q5) || barKnown(_mq_qw)) mqttShowBar(seconds);
+	else mqShowBarWith(seconds, 42, 67, (double) time(nullptr) + BAR_WINDOW_S);
 }
 
 // Go back to the content that was shown before the override.

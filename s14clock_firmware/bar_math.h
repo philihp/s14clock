@@ -1,6 +1,10 @@
 // bar_math.h - quota bar layout, without Arduino dependencies (host-testable)
 //
-// The display is cut into two halves, like two tachometers:
+// The gauges have five zones: a number and a bar for the 5-hour percent, a
+// number and a bar for the weekly percent, and a box. A layout says which
+// digits each zone uses and from which end each bar is lit (see "The layout"
+// below). Without a saved layout, the display is two halves, like two
+// tachometers:
 //
 //   digit:  1  2 | 3 ...... N/2-1 | N/2  N/2+1 | N/2+2 ...... N-2 | N-1  N
 //           5h % | 5-hour bar  -> |    box     | <-  weekly bar   | wk %
@@ -77,43 +81,166 @@ static inline int barClamp(int v) {
 }
 
 #define BAR_NUMBER_DIGITS 2
-#define BAR_BOX_DIGITS    2          // one per half
+#define BAR_BOX_DIGITS    2
 
 static inline int barKnown(float pct) {
 	return pct >= 0;                         // false for NaN and negative
 }
 
-// The two number characters, as read left to right. <atLeft> is 1 for the
-// 5-hour number (border on its left) and 0 for the weekly number.
-static inline void barNumber(char *two, float pct, int atLeft) {
+// The two number characters, as read left to right. A percent below 10
+// shows "07" with <zero>; without it, one digit at the right ("7" in the
+// second place) with <right>, or at the left.
+static inline void barNumberFmt(char *two, float pct, int zero, int right) {
 	if (!barKnown(pct)) { two[0] = '-'; two[1] = '-'; return; }
 	if (pct >= 100) { two[0] = 'F'; two[1] = 'U'; return; }
 	const int v = (int) pct;                 // rounds down; pct >= 0 here
-	if (v >= 10) { two[0] = (char) ('0' + v / 10); two[1] = (char) ('0' + v % 10); return; }
-	two[atLeft ? 0 : 1] = (char) ('0' + v);  // one digit, at the border
-	two[atLeft ? 1 : 0] = ' ';
+	if (v >= 10 || zero) { two[0] = (char) ('0' + v / 10); two[1] = (char) ('0' + v % 10); return; }
+	two[right ? 1 : 0] = (char) ('0' + v);
+	two[right ? 0 : 1] = ' ';
 }
 
-// Fill out[0..n-1] with characters and bar codes. n must be even, at least 8
-// (12 or 24 on real hardware). A negative percent means "unknown".
-static inline void barLayout(uint8_t *out, int n, float fiveHourPct, float weeklyPct) {
-	const int half = n / 2;
-	const int digits = half - BAR_NUMBER_DIGITS - BAR_BOX_DIGITS / 2;   // bar digits per half
-	const int left = barSteps(fiveHourPct, digits);
-	const int right = barSteps(weeklyPct, digits);
+// ---- The layout -------------------------------------------------------------
+//
+// The gauges have five zones. Each zone is a range of digits, counted from 1
+// at the left, first and last included. A zone with first = last = 0 is not
+// shown. The /gauges page of the firmware edits a layout (see gauges.h).
+
+#define BAR_Z_NUM5   0               // 5-hour number, 2 digits
+#define BAR_Z_BAR5   1               // 5-hour bar, 1 digit or more
+#define BAR_Z_BOX    2               // box (hourglass), 2 digits
+#define BAR_Z_BARW   3               // weekly bar, 1 digit or more
+#define BAR_Z_NUMW   4               // weekly number, 2 digits
+#define BAR_ZONES    5
+
+#define BAR_CFG_VERSION    1
+#define BAR_F_BAR5_RTL     0x01      // 5-hour bar is lit from its right end
+#define BAR_F_BARW_RTL     0x02      // weekly bar is lit from its right end
+#define BAR_F_NUM5_ZERO    0x04      // 5-hour number: "07", not "7"
+#define BAR_F_NUMW_ZERO    0x08      // weekly number: "07", not "7"
+#define BAR_F_NUM5_RIGHT   0x10      // 5-hour number: one digit goes to the right
+#define BAR_F_NUMW_RIGHT   0x20      // weekly number: one digit goes to the right
+#define BAR_F_ALL          0x3F
+
+typedef struct { uint8_t first, last; } BarZone;
+
+typedef struct {
+	uint8_t version;                 // BAR_CFG_VERSION
+	BarZone zone[BAR_ZONES];
+	uint8_t flags;                   // BAR_F_*
+} BarLayoutCfg;                      // 12 bytes, kept in NVS as one blob
+
+#define BAR_OK           0
+#define BAR_ERR_VERSION  1           // not a layout of this firmware
+#define BAR_ERR_RANGE    2           // zone a: a digit is not in 1..n, or first > last
+#define BAR_ERR_WIDTH    3           // zone a: a number or the box is not 2 digits
+#define BAR_ERR_OVERLAP  4           // zones a and b use the same digit
+
+static inline int barZoneShown(BarZone z) {
+	return z.first || z.last;
+}
+
+// Zones of the same kind have the same width rule.
+static inline int barZoneIsBar(int z) {
+	return z == BAR_Z_BAR5 || z == BAR_Z_BARW;
+}
+
+// The layout for a display of n digits when none is saved. n must be even,
+// at least 8 (12 or 24 on real hardware). It is two halves, like two
+// tachometers; each bar grows away from its number:
+//
+//   digit:  1  2 | 3 ...... N/2-1 | N/2  N/2+1 | N/2+2 ...... N-2 | N-1  N
+//           5h % | 5-hour bar  -> |    box     | <-  weekly bar   | wk %
+static inline BarLayoutCfg barLayoutDefault(int n) {
+	const uint8_t h = (uint8_t) (n / 2);
+	const BarLayoutCfg c = {
+		BAR_CFG_VERSION,
+		{ { 1, 2 }, { 3, (uint8_t) (h - 1) }, { h, (uint8_t) (h + 1) },
+		  { (uint8_t) (h + 2), (uint8_t) (n - 2) }, { (uint8_t) (n - 1), (uint8_t) n } },
+		BAR_F_BARW_RTL | BAR_F_NUMW_RIGHT,
+	};
+	return c;
+}
+
+// Check a layout for a display of n digits. Returns BAR_OK or a BAR_ERR_*
+// code; *a and *b (if not null) get the zones that the error is about.
+static inline int barLayoutCheck(const BarLayoutCfg *c, int n, int *a, int *b) {
+	int za = 0, zb = 0, err = BAR_OK;
+	if (c->version != BAR_CFG_VERSION || (c->flags & ~BAR_F_ALL)) err = BAR_ERR_VERSION;
+	for (int i = 0; !err && i < BAR_ZONES; i++) {
+		const BarZone z = c->zone[i];
+		if (!barZoneShown(z)) continue;
+		za = i;
+		if (z.first < 1 || z.last > n || z.first > z.last) err = BAR_ERR_RANGE;
+		else if (!barZoneIsBar(i) && z.last - z.first != 1) err = BAR_ERR_WIDTH;
+	}
+	for (int i = 0; !err && i < BAR_ZONES; i++) {
+		for (int j = i + 1; !err && j < BAR_ZONES; j++) {
+			const BarZone x = c->zone[i], y = c->zone[j];
+			if (barZoneShown(x) && barZoneShown(y) && x.first <= y.last && y.first <= x.last) {
+				za = i;
+				zb = j;
+				err = BAR_ERR_OVERLAP;
+			}
+		}
+	}
+	if (a) *a = za;
+	if (b) *b = zb;
+	return err;
+}
+
+static inline void barDrawNumber(uint8_t *out, BarZone z, float pct, int zero, int right) {
 	char num[2];
-	barNumber(num, fiveHourPct, 1);
-	out[0] = (uint8_t) num[0];
-	out[1] = (uint8_t) num[1];
+	if (!barZoneShown(z)) return;
+	barNumberFmt(num, pct, zero, right);
+	out[z.first - 1] = (uint8_t) num[0];
+	out[z.first] = (uint8_t) num[1];
+}
+
+static inline void barDrawBar(uint8_t *out, BarZone z, float pct, int fromRight) {
+	if (!barZoneShown(z)) return;
+	const int digits = z.last - z.first + 1;
+	const int steps = barSteps(pct, digits);
 	for (int i = 0; i < digits; i++)
-		out[BAR_NUMBER_DIGITS + i] = barCode(barClamp(left - i * BAR_STEPS), 0);
-	for (int i = 0; i < digits; i++)
-		out[n - BAR_NUMBER_DIGITS - 1 - i] = barCode(barClamp(right - i * BAR_STEPS), 1);
-	out[half - 1] = BAR_BOX_LEFT;
-	out[half] = BAR_BOX_RIGHT;
-	barNumber(num, weeklyPct, 0);
-	out[n - 2] = (uint8_t) num[0];
-	out[n - 1] = (uint8_t) num[1];
+		out[fromRight ? z.last - 1 - i : z.first - 1 + i] = barCode(barClamp(steps - i * BAR_STEPS), fromRight);
+}
+
+// Fill out[0..n-1] with characters and bar codes for a layout that
+// barLayoutCheck() accepts. A negative percent means "unknown". Digits that
+// no zone uses are blank.
+static inline void barLayoutDraw(uint8_t *out, int n, const BarLayoutCfg *c, float fiveHourPct, float weeklyPct) {
+	const uint8_t f = c->flags;
+	for (int i = 0; i < n; i++) out[i] = ' ';
+	barDrawNumber(out, c->zone[BAR_Z_NUM5], fiveHourPct, f & BAR_F_NUM5_ZERO, f & BAR_F_NUM5_RIGHT);
+	barDrawNumber(out, c->zone[BAR_Z_NUMW], weeklyPct, f & BAR_F_NUMW_ZERO, f & BAR_F_NUMW_RIGHT);
+	barDrawBar(out, c->zone[BAR_Z_BAR5], fiveHourPct, f & BAR_F_BAR5_RTL);
+	barDrawBar(out, c->zone[BAR_Z_BARW], weeklyPct, f & BAR_F_BARW_RTL);
+	if (barZoneShown(c->zone[BAR_Z_BOX])) {
+		out[c->zone[BAR_Z_BOX].first - 1] = BAR_BOX_LEFT;
+		out[c->zone[BAR_Z_BOX].first] = BAR_BOX_RIGHT;
+	}
+}
+
+// The default layout. n must be even, at least 8.
+static inline void barLayout(uint8_t *out, int n, float fiveHourPct, float weeklyPct) {
+	const BarLayoutCfg c = barLayoutDefault(n);
+	barLayoutDraw(out, n, &c, fiveHourPct, weeklyPct);
+}
+
+// A text picture of a valid layout, one character per digit, with a 0 at
+// the end (out has n + 1 bytes):
+//   5 5-hour number   > bar lit from the left    [ ] box
+//   W weekly number   < bar lit from the right   .   not used
+static inline void barLayoutText(char *out, int n, const BarLayoutCfg *c) {
+	const char sym[BAR_ZONES] = {
+		'5', (c->flags & BAR_F_BAR5_RTL) ? '<' : '>', '[', (c->flags & BAR_F_BARW_RTL) ? '<' : '>', 'W',
+	};
+	for (int i = 0; i < n; i++) out[i] = '.';
+	out[n] = 0;
+	for (int z = 0; z < BAR_ZONES; z++) {
+		if (!barZoneShown(c->zone[z])) continue;
+		for (int d = c->zone[z].first; d <= c->zone[z].last; d++) out[d - 1] = sym[z];
+	}
+	if (barZoneShown(c->zone[BAR_Z_BOX])) out[c->zone[BAR_Z_BOX].first] = ']';
 }
 
 // ---- The box --------------------------------------------------------------

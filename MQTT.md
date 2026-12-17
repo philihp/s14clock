@@ -110,6 +110,32 @@ Inside one level, the order is random. The order is the same for all of one wind
 
 The clock calculates the box from its own NTP time once each second while the gauges show. It needs the window end time in `five_hour_resets_at` (section 5). If the clock does not have that time, or its NTP time is not set, the box digits stay dark.
 
+### Change the layout
+
+The layout above is the default. To change it:
+
+1. Open `http://<clock-ip>/gauges`, or click "Quota gauges" on the main page.
+2. For each zone, type the first digit and the last digit. Digits are counted from 1 at the left.
+3. Select the direction of each bar, the alignment of each number, and "leading zero" if you want it.
+4. Click "Save and show for 10 s" to see the result on the clock.
+
+| Zone | Digits | Setting |
+|---|---|---|
+| 5-hour number, Weekly number | 2 | Alignment and leading zero. They apply to a percent below 10: `07` with a leading zero, `7 ` (left) or ` 7` (right) without. |
+| 5-hour bar, Weekly bar | 1 or more | Direction. "left to right" lights the left digit first. "right to left" lights the right digit first. |
+| Hourglass (the box) | 2 | None. |
+
+Rules:
+
+- A zone with the two fields empty does not show. Digits that no zone uses stay dark.
+- The zones can be in any sequence on the display.
+- Two zones cannot use the same digit. If the input is not correct, the page shows the cause and saves nothing.
+- "Save and show for 10 s" shows the last quota values. If the clock has none, it shows 42 % and 67 % and a full box.
+- "Defaults" erases the saved layout.
+- The "Layout" line shows the saved layout, one character for each digit, for example `55>>>>>>>>>[]<<<<<<<<<WW`.
+
+The clock keeps the layout in flash memory. "Reset Configuration" on the main page does not erase it.
+
 ## 5. MQTT topics
 
 `<base>` is the topic base from the `/mqtt` page, for example `s14clock/A1B2C3`.
@@ -179,4 +205,4 @@ actions:
 - The firmware tries to connect to the broker every 5 seconds. During a try, the web page and the button do not respond for a maximum of 2 seconds. The display continues to work, because a timer interrupt drives it.
 - A new `<base>/quota` message while the bar is on the clock redraws it in place, without a blank frame. desk-agent sends the bar again each minute while you use Claude.
 - While the bar is on the clock, character codes `0xE1`–`0xFE` are bar and box segments. At other times they are Aurebesh characters, as before.
-- `test/bar_math_test.c` tests the bar layout, the box, the PCG32 generator (with the published test values) and the segment groups on all font tables: `cc -std=c99 -o /tmp/bar_test test/bar_math_test.c && /tmp/bar_test`
+- `test/bar_math_test.c` tests the bar layout and the layout check, the box, the PCG32 generator (with the published test values) and the segment groups on all font tables: `cc -std=c99 -o /tmp/bar_test test/bar_math_test.c && /tmp/bar_test`
